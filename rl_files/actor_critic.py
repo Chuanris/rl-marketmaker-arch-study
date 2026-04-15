@@ -1017,6 +1017,219 @@ class BilateralAgentAttention(nn.Module):
         return (bid_action, ask_action)
 
 
+class BilateralAgentAttentionV4(nn.Module):
+    """
+    BILATERAL MARKET-MAKING AGENT WITH SIDE-AWARE LOB ENCODER (v4)
+
+    Fixes attention collapse in v3 by:
+    - 10 side-aware tokens (5 bid + 5 ask scalar volumes) instead of 5 mixed
+    - Learned side embedding (bid=0, ask=1) provides explicit inductive bias
+    - d_model=32, n_heads=1 (TLOB: 1 head sufficient, avoids head fragmentation)
+    - Mean pooling replaces collapsed bid/ask cross-attention queries
+
+    Architecture:
+        LOB [bid_vol×5, ask_vol×5] → side-split → embed → self-attn → temporal-xattn
+            → mean pool → LOB emb (32)
+        [scalar_feats | LOB_emb(32) | order_info | inventory] → Trunk(128-128)
+            → Bid/Ask heads + Value head
+    """
+
+    def __init__(self, envs=None, n_levels=5, drop_feature='drift', use_ofi=False,
+                 d_model=32, n_heads=1, ffn_dim=64, dropout=0.0, history_len=3,
+                 variance_scaling=True, obs_dim=None, action_dim=None):
+        n_hidden_units = 128
+        super().__init__()
+
+        if obs_dim is None:
+            obs_dim = int(np.array(envs.single_observation_space.shape).prod())
+        if action_dim is None:
+            action_dim = int(np.prod(envs.single_action_space.shape)) - 1
+
+        self.n_levels = n_levels
+        self.drop_feature = drop_feature
+        self.use_ofi = use_ofi
+        self.history_len = history_len
+
+        # Same slice indices as BilateralAgentAttention
+        base_dim = 3 if drop_feature == 'drift' else 5
+        self.bid_start = base_dim + 1
+        self.bid_end = self.bid_start + n_levels
+        self.ask_start = self.bid_end
+        self.ask_end = self.ask_start + n_levels
+
+        # Side-aware encoder
+        self.lob_encoder = LOBSideAwareEncoder(
+            n_levels=n_levels, d_model=d_model, n_heads=n_heads,
+            ffn_dim=ffn_dim, dropout=dropout, history_len=history_len,
+        )
+
+        # Trunk input: replace raw 2*K vols with LOB embedding (d_model=32)
+        trunk_input_dim = obs_dim - 2 * n_levels + self.lob_encoder.output_dim
+
+        self.trunk = nn.Sequential(
+            layer_init(nn.Linear(trunk_input_dim, n_hidden_units)),
+            nn.LayerNorm(n_hidden_units),
+            nn.Tanh(),
+            layer_init(nn.Linear(n_hidden_units, n_hidden_units)),
+            nn.LayerNorm(n_hidden_units),
+            nn.Tanh(),
+        )
+        self.critic = nn.Sequential(layer_init(nn.Linear(n_hidden_units, 1), std=1.0))
+
+        self.actor_mean_bid = nn.Sequential(
+            layer_init(nn.Linear(n_hidden_units, action_dim), std=1e-5),
+        )
+        x_bid = -1.0 * torch.ones(action_dim)
+        x_bid[-1] = 1.0
+        self.actor_mean_bid[-1].bias.data.copy_(x_bid)
+
+        self.actor_mean_ask = nn.Sequential(
+            layer_init(nn.Linear(n_hidden_units, action_dim), std=1e-5),
+        )
+        x_ask = -1.0 * torch.ones(action_dim)
+        x_ask[-1] = 1.0
+        self.actor_mean_ask[-1].bias.data.copy_(x_ask)
+
+        self.variance_scaling = variance_scaling
+        if variance_scaling:
+            self.variance = 1.0
+        else:
+            self.log_std = nn.Parameter(torch.zeros(action_dim), requires_grad=True)
+
+        self.apply(layer_init)
+
+        self._history_buf: Optional[torch.Tensor] = None
+        self._history_valid_count: Optional[torch.Tensor] = None
+
+    # ------ History management (same logic as v3) ------
+
+    def reset_history(self, num_envs: int, device: torch.device):
+        self._history_buf = torch.zeros(
+            num_envs, self.history_len, self.n_levels, 2, device=device
+        )
+        self._history_valid_count = torch.zeros(num_envs, dtype=torch.long, device=device)
+
+    def update_history(self, lob_now: torch.Tensor):
+        if self._history_buf is None:
+            self.reset_history(lob_now.shape[0], lob_now.device)
+        self._history_buf = torch.roll(self._history_buf, shifts=-1, dims=1)
+        self._history_buf[:, -1] = lob_now.detach()
+        self._history_valid_count = torch.clamp(self._history_valid_count + 1, max=self.history_len)
+
+    def _build_history_mask(self, device: torch.device):
+        """Build key_padding_mask. Returns (batch, T*2K) — note 2K tokens per step."""
+        T = self.history_len
+        n_tok = self.lob_encoder.n_tokens  # 2K
+        thresholds = torch.arange(T, 0, -1, device=device)
+        time_mask = self._history_valid_count.unsqueeze(1) < thresholds.unsqueeze(0)
+        return time_mask.unsqueeze(2).expand(-1, -1, n_tok).reshape(-1, T * n_tok)
+
+    def _extract_lob(self, x: torch.Tensor):
+        x = torch.nan_to_num(x, nan=0.0, posinf=100.0, neginf=-100.0)
+        bid_vols = x[:, self.bid_start:self.bid_end]
+        ask_vols = x[:, self.ask_start:self.ask_end]
+        return torch.stack([bid_vols, ask_vols], dim=-1)  # (batch, K, 2)
+
+    def _encode_obs(self, x: torch.Tensor):
+        x = torch.nan_to_num(x, nan=0.0, posinf=100.0, neginf=-100.0)
+        lob_now = self._extract_lob(x)
+        if self._history_buf is None or self._history_buf.shape[0] != x.shape[0]:
+            self.reset_history(x.shape[0], x.device)
+        history_mask = self._build_history_mask(lob_now.device)
+        lob_emb = self.lob_encoder(lob_now, self._history_buf, history_mask)  # (batch, d_model)
+        self.update_history(lob_now)
+        before = x[:, :self.bid_start]
+        after = x[:, self.ask_end:]
+        return torch.cat([before, lob_emb, after], dim=1)
+
+    @torch.no_grad()
+    def get_attention_maps(self, x):
+        x = torch.nan_to_num(x, nan=0.0, posinf=100.0, neginf=-100.0)
+        lob_now = self._extract_lob(x)
+        if self._history_buf is None or self._history_buf.shape[0] != x.shape[0]:
+            self.reset_history(x.shape[0], x.device)
+        history_mask = self._build_history_mask(lob_now.device)
+        return self.lob_encoder.get_attention_maps(lob_now, self._history_buf, history_mask)
+
+    def set_variance(self, variance: float):
+        if not self.variance_scaling:
+            raise RuntimeError("set_variance requires variance_scaling=True")
+        self.variance = max(float(variance), 1e-4)
+
+    def get_variance(self) -> float:
+        if not self.variance_scaling:
+            raise RuntimeError("get_variance requires variance_scaling=True")
+        return float(self.variance)
+
+    def check_parameters(self):
+        for name, param in self.named_parameters():
+            if torch.isnan(param).any():
+                return True, name
+        return False, None
+
+    def get_value(self, x):
+        h = self._encode_obs(x)
+        return self.critic(self.trunk(h))
+
+    def get_action_and_value(self, x, action=None, deterministic=False):
+        h = self._encode_obs(x)
+        trunk_out = self.trunk(h)
+        bid_mean = self.actor_mean_bid(trunk_out)
+        ask_mean = self.actor_mean_ask(trunk_out)
+
+        if self.variance_scaling:
+            bid_std = torch.ones_like(bid_mean) * self.variance
+            ask_std = torch.ones_like(ask_mean) * self.variance
+        else:
+            bid_std = torch.exp(self.log_std).expand_as(bid_mean)
+            ask_std = torch.exp(self.log_std).expand_as(ask_mean)
+
+        bid_std = torch.clamp(bid_std, min=1e-4)
+        ask_std = torch.clamp(ask_std, min=1e-4)
+        bid_mean = torch.nan_to_num(bid_mean, nan=0.0)
+        ask_mean = torch.nan_to_num(ask_mean, nan=0.0)
+
+        bid_dist = Normal(bid_mean, bid_std)
+        ask_dist = Normal(ask_mean, ask_std)
+
+        with torch.no_grad():
+            if action is None:
+                bid_base = bid_dist.sample()
+                ask_base = ask_dist.sample()
+                z_bid = 1 + torch.sum(torch.exp(bid_base), dim=1, keepdim=True)
+                bid_action = torch.exp(bid_base) / z_bid
+                bid_action = torch.cat((bid_action, 1 / z_bid), dim=1)
+                z_ask = 1 + torch.sum(torch.exp(ask_base), dim=1, keepdim=True)
+                ask_action = torch.exp(ask_base) / z_ask
+                ask_action = torch.cat((ask_action, 1 / z_ask), dim=1)
+            else:
+                bid_action, ask_action = action
+                bid_last = bid_action[:, -1].reshape(-1, 1)
+                bid_base = torch.log(bid_action[:, :-1] / bid_last)
+                ask_last = ask_action[:, -1].reshape(-1, 1)
+                ask_base = torch.log(ask_action[:, :-1] / ask_last)
+
+        bid_log_prob = bid_dist.log_prob(bid_base).sum(1)
+        ask_log_prob = ask_dist.log_prob(ask_base).sum(1)
+        log_prob_joint = bid_log_prob + ask_log_prob
+        entropy_joint = bid_dist.entropy().sum(1) + ask_dist.entropy().sum(1)
+        return (bid_action, ask_action), log_prob_joint, entropy_joint, self.critic(trunk_out)
+
+    def deterministic_action(self, x):
+        h = self._encode_obs(x)
+        trunk_out = self.trunk(h)
+        bid_mean = self.actor_mean_bid(trunk_out)
+        ask_mean = self.actor_mean_ask(trunk_out)
+        with torch.no_grad():
+            z_bid = 1 + torch.sum(torch.exp(bid_mean), dim=1, keepdim=True)
+            bid_action = torch.exp(bid_mean) / z_bid
+            bid_action = torch.cat((bid_action, 1 / z_bid), dim=1)
+            z_ask = 1 + torch.sum(torch.exp(ask_mean), dim=1, keepdim=True)
+            ask_action = torch.exp(ask_mean) / z_ask
+            ask_action = torch.cat((ask_action, 1 / z_ask), dim=1)
+        return (bid_action, ask_action)
+
+
 class BilateralAgentLogisticNormal(nn.Module):
     """
     BILATERAL MARKET-MAKING AGENT (Phase 2.3)
