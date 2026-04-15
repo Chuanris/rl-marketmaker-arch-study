@@ -26,8 +26,9 @@ if [[ ! -f "$PYTHON_SCRIPT" ]]; then
 fi
 
 # ---- Hyperparameters ----
-NUM_STEPS=100
-NUM_ENVS=32
+# 16 envs × 200 steps = same batch_size (3200) but half the env overhead
+NUM_STEPS=200
+NUM_ENVS=16
 NUM_ITERATIONS=200
 NUM_EVAL=200
 
@@ -45,15 +46,22 @@ echo " ABLATION EXPERIMENT RUNNER"
 echo " Timesteps: $TIMESTEPS  Envs: $NUM_ENVS  Steps: $NUM_STEPS  Iters: $NUM_ITERATIONS"
 echo "============================================"
 
-ENVS=("noise" "flow" "strategic")
+ENVS=("noise" "flow" "strategic")  # v3 fees: all three environments
 
 # ---- Config definitions ----
 # Format: "tag agent_flags fee_flags"
 declare -a CONFIGS=(
   # "mlp_baseline|--bilateral|--maker_rebate 0.0 --taker_fee 0.0"  # DONE
-  "mlp_fees|--bilateral|--maker_rebate 0.0002 --taker_fee 0.0003"
-  "transformer_baseline|--attention|--maker_rebate 0.0 --taker_fee 0.0"
-  "transformer_fees|--attention|--maker_rebate 0.0002 --taker_fee 0.0003"
+  # "mlp_fees|--bilateral|--maker_rebate 0.0002 --taker_fee 0.0003"  # DONE
+  # "transformer_baseline|--attention|--maker_rebate 0.0 --taker_fee 0.0"  # DONE
+  # "transformer_fees|--attention|--maker_rebate 0.0002 --taker_fee 0.0003"  # DONE
+  # "temporal_attention_baseline|--attention|--maker_rebate 0.0 --taker_fee 0.0"  # DONE (v1: 4heads, no mask)
+  # "temporal_attention_fees|--attention|--maker_rebate 0.0002 --taker_fee 0.0003"  # DONE (v1)
+  # "temporal_attn_v2_baseline|--attention|--maker_rebate 0.0 --taker_fee 0.0"  # DONE (v2: NaN grad bug)
+  # "temporal_attn_v2_fees|--attention|--maker_rebate 0.0002 --taker_fee 0.0003"  # DONE (v2)
+  # "temporal_attn_v3_baseline|--attention|--maker_rebate 0.0 --taker_fee 0.0"  # DONE (v3: 3/3 envs)
+  # "temporal_attn_v3_fees|--attention|--maker_rebate 0.0002 --taker_fee 0.0003"  # DONE (v3)
+  "temporal_attn_v4_fees|--attention_v4|--maker_rebate 0.0002 --taker_fee 0.0003"
 )
 
 RUN_COUNT=0
@@ -67,7 +75,7 @@ for config_str in "${CONFIGS[@]}"; do
     echo ""
     echo "===== Run $RUN_COUNT/$TOTAL_RUNS: $TAG / $env ====="
 
-    python "$PYTHON_SCRIPT" \
+    python -u "$PYTHON_SCRIPT" \
       --env_type "$env" \
       --num_lots 20 \
       --total_timesteps "$TIMESTEPS" \
