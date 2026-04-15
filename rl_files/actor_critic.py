@@ -37,6 +37,8 @@ class Args:
     """if toggled, use bilateral market-making agent (BilateralAgentLogisticNormal)"""
     attention: bool = False
     """if toggled, use LOB self-attention encoder (BilateralAgentAttention) — implies bilateral"""
+    attention_v4: bool = False
+    """if toggled, use LOBSideAwareEncoder (BilateralAgentAttentionV4) — implies bilateral. Mutually exclusive with --attention."""
     torch_deterministic: bool = True
     """if toggled, `torch.backends.cudnn.deterministic=False"""
     cuda: bool = True
@@ -1463,6 +1465,8 @@ if __name__ == "__main__":
     - See actor_critic_phase2_utils.py for implementation details
     """
     args = tyro.cli(Args)
+    if args.attention and args.attention_v4:
+        raise ValueError("--attention and --attention_v4 are mutually exclusive. Use one or the other.")
     print('starting the training process')
     print(f'environment set up: volume={args.num_lots}, market_env={args.env_type}')
     
@@ -1584,9 +1588,17 @@ if __name__ == "__main__":
     # --attention implies --bilateral
     if args.attention:
         args.bilateral = True
-    print(f'Bilateral mode: {args.bilateral}, Attention: {args.attention}')
+    print(f'Bilateral mode: {args.bilateral or args.attention or args.attention_v4}, Attention: {args.attention}, AttentionV4: {args.attention_v4}')
 
-    if args.attention:
+    if args.attention_v4:
+        print('Using BilateralAgentAttentionV4 (LOB side-aware encoder)')
+        agent = BilateralAgentAttentionV4(
+            envs, n_levels=5, drop_feature=args.drop_feature, use_ofi=False,
+        ).to(device)
+        agent.reset_history(args.num_envs, device)
+        args.exp_name = 'bilateral_attention_v4'
+        args.bilateral = True   # ensure bilateral action handling downstream
+    elif args.attention:
         print('Using BilateralAgentAttention (LOB temporal cross-attention encoder)')
         agent = BilateralAgentAttention(
             envs, n_levels=5, drop_feature=args.drop_feature, use_ofi=False,
@@ -1609,7 +1621,7 @@ if __name__ == "__main__":
         raise ValueError(f"unknown agent type: {args.exp_name}")
     print(f'the agent type is: {args.exp_name}')
     # torch.compile: fuse ops and reduce kernel launches (PyTorch 2.x)
-    if hasattr(torch, 'compile') and device.type == 'cuda' and not args.attention:
+    if hasattr(torch, 'compile') and device.type == 'cuda' and not args.attention and not args.attention_v4:
         try:
             agent = torch.compile(agent, mode='reduce-overhead')
             print('[OPT] torch.compile enabled (reduce-overhead)')
@@ -1655,7 +1667,7 @@ if __name__ == "__main__":
             optimizer.param_groups[0]["lr"] = lrnow
             print(f' the lerning rate is {lrnow}')        
         # manual standard deviation scalig. updated this to 0.1
-        if args.exp_name in ('log_normal', 'normal', 'bilateral_log_normal', 'bilateral_attention'):
+        if args.exp_name in ('log_normal', 'normal', 'bilateral_log_normal', 'bilateral_attention', 'bilateral_attention_v4'):
             agent.variance = (0.32-1)*(iteration)/(args.num_iterations-1) + 1
         # dirichlet agent does not use variance scaling 
         # agent.variance = 1 - iteration/(args.num_iterations+1) + 5e-1
@@ -1707,7 +1719,7 @@ if __name__ == "__main__":
             next_done = next_done_gpu
 
             # Reset LOB history for envs that just terminated
-            if args.attention and next_done_gpu.any():
+            if (args.attention or args.attention_v4) and next_done_gpu.any():
                 done_mask = next_done_gpu.bool()  # (num_envs,)
                 if agent._history_buf is not None:
                     agent._history_buf[done_mask] = 0.0
@@ -1844,7 +1856,7 @@ if __name__ == "__main__":
         writer.add_scalar("losses/clipfrac", np.mean(clipfracs), global_step)
 
         # Log variance only for agents that have variance scaling
-        if hasattr(agent, 'variance') and args.exp_name in ('log_normal', 'normal', 'bilateral_log_normal', 'bilateral_attention'):
+        if hasattr(agent, 'variance') and args.exp_name in ('log_normal', 'normal', 'bilateral_log_normal', 'bilateral_attention', 'bilateral_attention_v4'):
             writer.add_scalar("values/variance", agent.variance, global_step)
         print("SPS:", int(global_step / (time.time() - start_time)))
         writer.add_scalar("charts/SPS", int(global_step / (time.time() - start_time)), global_step)
