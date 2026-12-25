@@ -3,3 +3,4 @@ __pycache__/
 out/*_w.npz
 # the repo ignores *.log; keep these training logs
 !out/*.log
+torch_out/

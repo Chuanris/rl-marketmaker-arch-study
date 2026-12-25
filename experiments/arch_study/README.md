@@ -49,6 +49,7 @@
 - `train_belief.py`、`analyze_belief.py`:方向預測和庫存懲罰(設計見 `DESIGN_belief.md`)。
 - `whales.py`、`train_robust.py`、`stress.py`、`why_random.py`:會變化的大戶、訓練、壓力測試、原因分析(設計見 `DESIGN_robust.md`)。
 - `train_tricks.py`、`run_tricks.sh`、`analyze_tricks.py`、`why_tricks.py`:降低訓練雜訊的小實驗。
+- `torch_models.py`、`torch_study.py`、`torch_compare.py`:同一套實驗的 PyTorch 版。從 `reference/` 裡 NumPy 版的初始權重、市場和亂數開始,在 Colab 用 `colab_torch_study.ipynb` 執行。
 - `rule_trend.py`、`rule_stress.py`:調過參數的簡單規則。
 - `make_report.py`、`report_template.tex`:產生專案根目錄的 `REPORT_SECTION_REVISED.tex` 和 `figures/memory_tradeoff.png`。
 - `make_flowchart.py`:流程圖和白話版結果圖(`figures/pipeline_*`、`figures/plain_results_*`)。改進計畫在專案根目錄的 `IMPROVEMENT_PLAN.md`。
@@ -71,6 +72,7 @@ python checks/verify_replay.py strategic 12 5 fixed  # 與修正後的專案逐�
 python checks/check_belief.py                  # 方向預測和懲罰
 python checks/gradient_noise.py GRU 0 trained  # 每批資料的雜訊,比較降低雜訊的技巧(結果在 out/gradient_noise.csv)
 python checks/check_tricks.py                  # 降低雜訊的訓練程式
+python checks/check_torch.py                   # PyTorch 版和 NumPy 版算出相同結果(需要 PyTorch)
 python checks/check_whales.py                  # 會變化的大戶
 python checks/verify_stats.py noise 40 11      # 與原版統計比對
 python checks/hidden_inventory.py strategic 60 # 隱藏的 20 lots
