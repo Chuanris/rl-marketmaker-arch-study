@@ -13,6 +13,7 @@ GROUPS = {'specialist': ('long_strategic', 'abc', {'MLP': 'MLP', 'GRU': 'GRU', '
           'mixed': ('mix_mix', S6, {'MLP': 'MLP', 'GRU': 'GRU', 'TempT': 'TempT'}),
           'random': ('rob_mix', S6, {'MLP:base:0': 'MLP', 'GRU:base:0': 'GRU', 'TempT:base:0': 'TempT', 'GRU:fix:0.15': 'GRU fixed penalty', 'GRU:adapt:0.3': 'GRU adaptive penalty'}),
           'tricks': ('tricks_mix', [f's{i}' for i in range(12, 18)], {f'{m}:{k}': f'{m} {k}' for m in ('MLP', 'GRU') for k in ('now', 'lam', 'grow', 'both')}),   # DESIGN_tricks.md
+          **{g: (f'{g}_mix', [f's{i}' for i in range(12, 18)], {f'{m}:{t}': m for m in N}) for g, t, N in (('long1', 'x1', ('TempT',)), ('long10', 'x10', ('MLP', 'GRU', 'TempT')))},   # DESIGN_long.md
           'belief': ('bel_mix', [f's{i}' for i in range(6, 12)], {'GRU:base:0': 'GRU', 'GRU:fix:0.15': 'GRU fixed penalty', 'GRU:adapt:0.3': 'GRU adaptive penalty'})}
 
 def load(pre, parts, names):

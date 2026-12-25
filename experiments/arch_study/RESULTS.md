@@ -496,6 +496,10 @@ Not seen by any training: stops at 75, reverses at 50 and 100, 2.4x speed.
 | mixed, less noisy updates | GRU lam | 1.31 | 1.24 | 0.76 | 0.84 | 0.58 | -0.80 | 0.34 | 0.48 | 0.00 |
 | mixed, less noisy updates | GRU grow | 1.00 | 1.05 | 0.96 | 0.88 | 0.94 | -0.82 | 0.39 | 0.27 | 0.52 |
 | mixed, less noisy updates | GRU both | 1.25 | 1.21 | 0.83 | 0.88 | 0.64 | -0.88 | 0.31 | 0.48 | 0.22 |
+| mixed, seeds 12-17 | TempT | 0.96 | 1.06 | 0.98 | 0.81 | 0.95 | -0.94 | 0.39 | 0.36 | 0.29 |
+| mixed, 10x training | MLP | 1.33 | 1.37 | 1.22 | 0.84 | 1.21 | -1.50 | 0.38 | 0.41 | 0.62 |
+| mixed, 10x training | GRU | 1.32 | 1.36 | 1.48 | 0.82 | 1.93 | -2.58 | 0.03 | 0.01 | 2.51 |
+| mixed, 10x training | TempT | 1.16 | 1.17 | 1.28 | 0.82 | 1.46 | -1.95 | 0.16 | 0.31 | 1.30 |
 | mixed, with prediction runs | GRU | 1.07 | 1.10 | 1.00 | 0.88 | 0.99 | -0.93 | 0.40 | 0.31 | 0.50 |
 | mixed, with prediction runs | GRU fixed penalty | 1.07 | 1.16 | 1.03 | 0.88 | 1.06 | -1.02 | 0.40 | 0.34 | 0.66 |
 | mixed, with prediction runs | GRU adaptive penalty | 1.07 | 1.17 | 0.93 | 0.82 | 0.92 | -0.77 | 0.48 | 0.33 | 0.45 |
@@ -527,6 +531,10 @@ Not seen by any training: stops at 75, reverses at 50 and 100, 2.4x speed.
 | mixed, less noisy updates | GRU lam | -0.74 | -0.71 | -1.28 | -0.85 | -1.69 | -3.15 | -1.14 | -0.59 | -2.40 |
 | mixed, less noisy updates | GRU grow | -0.59 | -0.32 | -0.57 | -0.40 | -0.65 | -2.94 | -0.92 | -0.68 | -1.26 |
 | mixed, less noisy updates | GRU both | -0.84 | -0.53 | -1.08 | -0.60 | -1.46 | -3.24 | -1.14 | -0.59 | -2.16 |
+| mixed, seeds 12-17 | TempT | -0.89 | -0.52 | -0.85 | -0.79 | -0.86 | -3.33 | -1.04 | -0.67 | -1.84 |
+| mixed, 10x training | MLP | -1.16 | -0.72 | -1.14 | -1.25 | -0.93 | -4.63 | -1.37 | -0.85 | -1.62 |
+| mixed, 10x training | GRU | -1.34 | -0.76 | -1.18 | -1.41 | -0.75 | -7.61 | -2.79 | -2.22 | -1.87 |
+| mixed, 10x training | TempT | -1.43 | -1.25 | -1.39 | -1.59 | -0.87 | -5.92 | -2.17 | -1.38 | -1.56 |
 | mixed, with prediction runs | GRU | -0.85 | -0.49 | -0.76 | -0.61 | -0.83 | -3.40 | -0.98 | -0.75 | -1.45 |
 | mixed, with prediction runs | GRU fixed penalty | -0.63 | -0.20 | -0.40 | -0.34 | -0.43 | -3.26 | -1.11 | -0.61 | -1.06 |
 | mixed, with prediction runs | GRU adaptive penalty | -0.51 | -0.21 | -0.59 | -0.47 | -0.72 | -2.83 | -0.79 | -0.65 | -1.26 |
@@ -603,3 +611,24 @@ Paired t-tests over 6 seeds. Primary outcome: mean return, MLP and GRU averaged,
 | strategic episodes, mean return | GRU | 0.963 | 0.751 (-0.212, p 0.0190) | 0.961 (-0.002, p 0.9576) | 0.828 (-0.134, p 0.0041) |
 | noise episodes, mean return | MLP | 1.094 | 1.343 (+0.249, p 0.0002) | 0.987 (-0.107, p 0.0275) | 1.305 (+0.211, p 0.0006) |
 | noise episodes, mean return | GRU | 1.027 | 1.312 (+0.286, p 0.0001) | 1.009 (-0.018, p 0.6953) | 1.251 (+0.225, p 0.0054) |
+
+## Ten times the training, mixed markets
+
+Paired t-tests over 6 seeds, Holm correction over the three models. Passing needs a higher mean return and a worst-5% mean that is not worse.
+
+| model | mean return, 1x | 10x | difference [95% CI] | Holm p | worst-5% mean, 1x | 10x | difference [95% CI] | p | passed |
+|---|---|---|---|---|---|---|---|---|---|
+| MLP | 0.993 | 1.299 | +0.307 [+0.280, +0.334] | 0.0000 | -0.61 | -1.06 | -0.455 [-0.646, -0.265] | 0.0017 | no |
+| GRU | 1.014 | 1.377 | +0.362 [+0.313, +0.411] | 0.0000 | -0.66 | -1.14 | -0.482 [-0.668, -0.297] | 0.0011 | no |
+| TempT | 0.998 | 1.192 | +0.194 [+0.054, +0.335] | 0.0164 | -0.80 | -1.41 | -0.608 [-0.827, -0.390] | 0.0008 | no |
+
+Gaps in mean return between models (Welch, Holm correction). "Gap gone" needs the whole interval within 0.05.
+
+| training | difference | mean return [95% CI] | Holm p | verdict |
+|---|---|---|---|---|
+| 1x | GRU - MLP | +0.022 [-0.018, +0.062] | 0.7172 | no conclusion |
+| 1x | TempT - MLP | +0.005 [-0.072, +0.083] | 1.0000 | no conclusion |
+| 1x | TempT - GRU | -0.016 [-0.096, +0.063] | 1.0000 | no conclusion |
+| 10x | GRU - MLP | +0.077 [+0.005, +0.149] | 0.0385 | different |
+| 10x | TempT - MLP | -0.107 [-0.187, -0.027] | 0.0318 | different |
+| 10x | TempT - GRU | -0.184 [-0.277, -0.092] | 0.0038 | different |

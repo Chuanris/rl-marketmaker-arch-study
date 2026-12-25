@@ -14,6 +14,7 @@
 8. **大戶方向的資訊很值錢。** 同樣訓練量下,直接告訴 MLP 大戶方向,報酬從 2.29 升到 2.80,最差 5% 回合的平均從 -0.42 變成 +1.20。兩倍訓練量的 GRU 和 `TempT` 報酬已達到 2.85 左右,但尾部仍約為 -0.15,所以剩下的差距主要是風險。
 
 9. **降低訓練雜訊的技巧有代價。** GAE lambda 改成 0.8 讓平均報酬多 5% 到 6%(事先寫定的主要指標),但模型變短視:平靜市場多賺,遇到大戶時虧更多。只把後期批次變大,在同樣資料量下沒有比較好(`DESIGN_tricks.md`)。
+10. **訓練 10 倍:平均多賺 19% 到 36%,但風險也變大,沒有通過事先寫定的標準。** 最差 5% 回合的平均虧損多了約七成以上。模型學會拿更大的倉位跟著大戶走,所以大戶反向時也虧更多。混合市場中,練夠久之後 GRU 最好、MLP 次之、看歷史的 Transformer 最差;1 倍訓練量時三者分不出高下(`DESIGN_long.md`)。
 
 ## 專案程式中發現的問題
 
@@ -49,6 +50,7 @@
 - `train_belief.py`、`analyze_belief.py`:方向預測和庫存懲罰(設計見 `DESIGN_belief.md`)。
 - `whales.py`、`train_robust.py`、`stress.py`、`why_random.py`:會變化的大戶、訓練、壓力測試、原因分析(設計見 `DESIGN_robust.md`)。
 - `train_tricks.py`、`run_tricks.sh`、`analyze_tricks.py`、`why_tricks.py`:降低訓練雜訊的小實驗。
+- `mixsim.py`、`train_long.py`、`run_long.sh`、`analyze_long.py`、`why_long.py`:10 倍訓練(可中斷後接著跑)和分析。
 - `torch_models.py`、`torch_study.py`、`torch_compare.py`:同一套實驗的 PyTorch 版。從 `reference/` 裡 NumPy 版的初始權重、市場和亂數開始,在 Colab 用 `colab_torch_study.ipynb` 執行。
 - `rule_trend.py`、`rule_stress.py`:調過參數的簡單規則。
 - `make_report.py`、`report_template.tex`:產生專案根目錄的 `REPORT_SECTION_REVISED.tex` 和 `figures/memory_tradeoff.png`。
@@ -72,10 +74,12 @@ python checks/verify_replay.py strategic 12 5 fixed  # 與修正後的專案逐�
 python checks/check_belief.py                  # 方向預測和懲罰
 python checks/gradient_noise.py GRU 0 trained  # 每批資料的雜訊,比較降低雜訊的技巧(結果在 out/gradient_noise.csv)
 python checks/check_tricks.py                  # 降低雜訊的訓練程式
+python checks/check_long.py                    # 合併的模擬器和 10 倍訓練程式
 python checks/check_torch.py                   # PyTorch 版和 NumPy 版算出相同結果(需要 PyTorch)
 python checks/check_whales.py                  # 會變化的大戶
 python checks/verify_stats.py noise 40 11      # 與原版統計比對
 python checks/hidden_inventory.py strategic 60 # 隱藏的 20 lots
+PY=python bash run_long.sh                     # 10 倍訓練,約 4 小時
 PY=python bash run_all.sh                      # 全部重新訓練,約 7 小時,會覆寫 out/
 ```
 
