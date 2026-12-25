@@ -19,7 +19,7 @@ parent_dir = os.path.dirname(current_dir)
 sys.path.append(parent_dir)
 sys.path.append(current_dir)
 from simulation.market_gym import Market 
-from env_config import market_config
+from env_config import market_config, output_path
 
 @dataclass
 class Args:
@@ -1860,7 +1860,7 @@ if __name__ == "__main__":
         writer.add_scalar("charts/SPS", int(global_step / (time.time() - start_time)), global_step)
 
     if args.save_model:
-        model_path = f"{parent_dir}/models/{run_name}.pt"        
+        model_path = output_path(parent_dir, "models", f"{run_name}.pt")
         torch.save(agent.state_dict(), model_path)
         print(f"model saved to {model_path}")
     
@@ -1933,7 +1933,7 @@ if __name__ == "__main__":
         else:
             assert args.run_name is not None, "run_name should be set"
             # use tags such as long_horizon, GAE, or whatever
-            file_name = f'{parent_dir}/rewards/{args.run_name}.npz'
+            file_name = output_path(parent_dir, 'rewards', f'{args.run_name}.npz')
             print(f'save rewards to {file_name}')
             np.savez(file_name, rewards=rewards)
         # if args.tag is not None:
