@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>訓練進度</title>
+<style>
+:root{--page:#f9f9f9;--card:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--track:#e7e7e7;
+--c0:#257de0;--c1:#f47230;--c2:#00b894;--c3:#f2a600;--c4:#ee7fac;--bad:#dc3c3d}
+@media(prefers-color-scheme:dark){:root{--page:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--track:#303030;
+--c0:#338ced;--c1:#e76624;--c2:#00a888;--c3:#d28e05;--c4:#e24d8b}}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,"Microsoft JhengHei",sans-serif}
+main{max-width:860px;margin:auto;display:grid;gap:16px}
+section{background:var(--card);border-radius:10px;padding:18px 20px;min-width:0}
+h1{font-size:15px;font-weight:600;margin:0}h2{font-size:15px;font-weight:600;margin:0 0 12px}
+.top{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline}
+.big{font-size:40px;font-weight:600;line-height:1.15}.muted{color:var(--ink2);font-size:13px}
+.track{height:8px;border-radius:4px;background:var(--track);overflow:hidden}
+.fill{height:100%;border-radius:4px;background:var(--c0);transition:width .6s}
+.g{display:grid;gap:6px;padding:12px 0;border-top:1px solid var(--grid)}.g:first-of-type{border-top:0;padding-top:0}
+.gh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.jobs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:4px}
+.jobs .track{height:5px}.jobs div>span{display:block;font-size:12px;color:var(--ink2);margin-top:3px;overflow-wrap:anywhere}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+button{font:inherit;font-size:13px;color:var(--ink);background:none;border:1px solid var(--axis);border-radius:6px;padding:5px 10px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--ink2);margin-bottom:6px}
+.key{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.plot{position:relative}svg{display:block;width:100%;height:280px;touch-action:none}
+svg text{fill:var(--ink2);font-size:12px}
+#tip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--axis);border-radius:6px;padding:8px 10px;font-size:12px;white-space:nowrap}
+#alert{color:var(--bad);font-weight:600}[hidden]{display:none!important}
+.scroll{overflow-x:auto}table{border-collapse:collapse;font-size:13px;margin-top:8px;font-variant-numeric:tabular-nums}
+th,td{padding:3px 12px 3px 0;text-align:right;white-space:nowrap}th{color:var(--ink2);font-weight:400}summary{cursor:pointer;font-size:13px;color:var(--ink2);margin-top:8px}
+@media(max-width:560px){.jobs{grid-template-columns:repeat(3,minmax(0,1fr))}body{padding:12px}}
+</style></head><body><main>
+<section><h1>訓練總進度</h1><div class="top"><span class="big" id="pct">–</span><span id="eta"></span></div>
+<div class="track" style="margin:8px 0"><div class="fill" id="all" style="width:0"></div></div>
+<div class="muted" id="upd">讀取中</div><div id="alert" role="alert" hidden></div></section>
+<section><h2>各實驗進度</h2><div id="groups"></div></section>
+<section><h2>學習曲線：平均報酬</h2><div class="tabs" id="tabs"></div><div class="legend" id="legend"></div>
+<div class="plot"><svg id="svg" role="img" aria-label="各做法的平均報酬隨訓練輪數的變化，數字見下方表格"></svg><div id="tip" hidden></div></div>
+<div class="muted" id="note"></div><details><summary>看數字</summary><div class="scroll"><table id="table"></table></div></details></section>
+</main><script>
+const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg';
+const el=(t,a={},s)=>{const e=document.createElement(t);for(const k in a)e.setAttribute(k,a[k]);if(s!=null)e.textContent=s;return e};
+const sv=(t,a,s)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(s!=null)e.textContent=s;return e};
+const hm=t=>new Date(t*1000).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false});
+const dur=s=>s<60?'不到 1 分鐘':s<3600?`約 ${Math.round(s/60)} 分鐘`:`約 ${Math.floor(s/3600)} 小時 ${Math.round(s%3600/60)} 分鐘`;
+const fmt=v=>(v<0?'−':'')+Math.abs(v).toFixed(2);
+const NAMES={queued:'排隊中',running:'訓練中',testing:'最後測試',done:'完成',stalled:'可能停了',failed:'出錯'};
+let D=null,cur=null,last=0;
+function progress(){
+  const f=Math.min(D.frac,1),fin=D.groups.every(g=>g.jobs.every(j=>j.state=='done'));
+  $('pct').textContent=(fin?100:Math.min(99,Math.floor(f*100)))+'%';$('all').style.width=f*100+'%';
+  $('eta').textContent=fin?'全部完成':D.eta==null?'剩餘時間計算中':`還要${dur(D.eta)}，粗估 ${hm(D.now+D.eta)} 完成`;
+  $('alert').hidden=!D.bad;$('alert').textContent='有訓練出錯，或超過 10 分鐘沒有更新。';
+  $('groups').replaceChildren(...D.groups.map(g=>{
+    const box=el('div',{class:'g'}),h=el('div',{class:'gh'});
+    h.append(el('span',{},g.title),el('span',{class:'muted'},`${g.runs} 次訓練完成 ${g.done} 次，${Math.floor(g.frac*100)}%`));
+    const js=el('div',{class:'jobs'});
+    for(const j of g.jobs){const d=el('div'),t=el('div',{class:'track'});t.append(el('div',{class:'fill',style:`width:${j.frac*100}%`}));
+      d.append(t,el('span',{},`seed ${j.seed}`),el('span',{},j.state=='running'?`${NAMES.running} ${Math.floor(j.frac*100)}%`:NAMES[j.state]));js.append(d)}
+    box.append(h,js);return box}));
+}
+function chart(){
+  const g=D.groups.find(x=>x.id==cur)||D.groups[0];
+  $('tabs').replaceChildren(...D.groups.map(x=>{const b=el('button',{type:'button','aria-pressed':x.id==g.id},x.title);b.onclick=()=>{cur=x.id;$('tip').hidden=true;chart()};return b}));
+  $('legend').replaceChildren(...g.draw.map((a,i)=>{const s=el('span');s.append(el('i',{class:'key',style:`background:var(--c${i})`}),g.arms[a]);return s}));
+  const S=$('svg'),W=S.clientWidth,H=280,L=44,R=12,T=10,B=38,C=g.curve;S.setAttribute('viewBox',`0 0 ${W} ${H}`);S.replaceChildren();
+  $('note').textContent=(g.draw.length<g.arms.length?`只畫出 ${g.arms.length} 種設定中的 ${g.draw.length} 種。`:'')+'這是訓練中的分數，模型還在隨機嘗試；最後測試的分數和風險要等訓練完才算。';
+  if(!C.length){S.append(sv('text',{x:W/2,y:H/2,'text-anchor':'middle'},'還沒有資料'));$('table').replaceChildren();return}
+  const ys=C.flatMap(p=>g.draw.map(a=>p.y[a])),lo=Math.floor(Math.min(...ys)*2)/2,hi=Math.ceil(Math.max(...ys)*2)/2||.5;
+  const X=i=>L+(W-L-R)*i/g.iters,Y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+  for(let v=lo;v<=hi+1e-9;v+=.5){S.append(sv('line',{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:v==0?'var(--axis)':'var(--grid)'}),sv('text',{x:L-8,y:Y(v)+4,'text-anchor':'end'},(v<0?'−':'')+Math.abs(v).toFixed(1)))}
+  for(let i=0;i<=g.iters;i+=g.iters/5)S.append(sv('text',{x:X(i),y:H-20,'text-anchor':'middle'},i));
+  S.append(sv('text',{x:(L+W-R)/2,y:H-3,'text-anchor':'middle'},'訓練輪數'));
+  g.draw.forEach((a,k)=>S.append(sv('path',{d:C.map((p,i)=>(i?'L':'M')+X(p.it)+' '+Y(p.y[a])).join(''),fill:'none',stroke:`var(--c${k})`,'stroke-width':2,'stroke-linejoin':'round'})));
+  const cross=sv('line',{y1:T,y2:H-B,stroke:'var(--axis)',visibility:'hidden'});S.append(cross);
+  S.onpointermove=e=>{const x=e.clientX-S.getBoundingClientRect().left,p=C.reduce((b,q)=>Math.abs(X(q.it)-x)<Math.abs(X(b.it)-x)?q:b),t=$('tip');
+    cross.setAttribute('x1',X(p.it));cross.setAttribute('x2',X(p.it));cross.setAttribute('visibility','visible');
+    t.replaceChildren(el('div',{class:'muted'},`第 ${p.it} 輪，${p.n} 個 seed 平均`),...g.draw.map((a,k)=>{const d=el('div');d.append(el('i',{class:'key',style:`background:var(--c${k})`}),`${g.arms[a]}  ${fmt(p.y[a])}`);return d}));
+    t.hidden=false;const w=t.offsetWidth,px=X(p.it);t.style.left=Math.max(0,px+12+w>W?px-w-12:px+12)+'px'};
+  S.onpointerleave=()=>{$('tip').hidden=true;cross.setAttribute('visibility','hidden')};
+  const row=(c,t)=>{const r=el('tr');c.forEach(x=>r.append(el(t,{},x)));return r};
+  $('table').replaceChildren(row(['輪數','seed 數',...g.draw.map(a=>g.arms[a])],'th'),...C.map(p=>row([p.it,p.n,...g.draw.map(a=>fmt(p.y[a]))],'td')));
+}
+async function load(){
+  try{const r=await fetch('/data',{cache:'no-store'});if(!r.ok)throw 0;D=await r.json();last=Date.now();progress();if($('tip').hidden)chart()}catch(e){}
+  $('upd').textContent=last?(Date.now()-last>25000?'連線中斷，顯示的是 ':'每 10 秒自動更新，最後更新 ')+new Date(last).toLocaleTimeString('zh-TW',{hour12:false}):'連不到進度程式';
+}
+load();setInterval(load,10000);addEventListener('resize',()=>D&&chart());
+</script></body></html>
