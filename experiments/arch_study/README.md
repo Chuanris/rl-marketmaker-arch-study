@@ -1,21 +1,61 @@
-# 架構比較實驗:MLP、Transformer、GRU 用在做市
+# MLP、GRU、Transformer 用在做市:架構比較實驗
 
-問題:Transformer 有沒有比 MLP 好?在什麼情況下?所有數字都在 [RESULTS.md](RESULTS.md),由 `compare.py` 從 `out/*.npz` 產生。
+**問題:** Transformer 有沒有比 MLP 好?在什麼情況下?
+
+**答案:** 光是換成 Transformer 沒有比較好。市場裡有單向大戶時,「記得前幾步」才有幫助,而且 GRU 就夠用。
+
+完整報告在 [REPORT.md](../../REPORT.md)(英文,[PDF](../../REPORT.pdf)),所有數字的表格在 [RESULTS.md](RESULTS.md)。
+
+![各模型的平均獲利和 MLP 的差距](../../figures/report_memory.png)
+
+*每回合平均獲利和 MLP 的差距。單位是「點」,一點等於一手漲一個最小價位。在線的右邊代表比 MLP 好。黑色是兩個版本合併(6 個 seed,95% 信賴區間),藍色是 NumPy 版,橘色是 PyTorch 版。*
+
+> 下面的「報酬」是程式輸出的數字。乘以 20 就是圖和報告用的點數,例如 1.29 等於約 26 點。
+
+## 四種主要模型
+
+![每種模型決定掛單時看得到什麼](../../figures/report_models.png)
+
+*藍色方塊是模型看得到的時間點。由左到右對應下面的 `MLP`、`PoolT`、`GRU`、`TempT`。*
 
 ## 結論
 
-1. **只看當下盤面的 Transformer(`PoolT`,專案原本的設計)沒有贏 MLP。** NumPy 版在修正後的市場和原版規則下,三個市場的平均報酬都沒有顯著差異。用 PyTorch 重做一次後,它在 strategic 市場比 MLP 少 0.23;兩版合併少 0.16(p = 0.01,事後分析,未校正)。所以是「沒有比較好,可能更差」。
-2. **看歷史的 Transformer(`TempT`)在有單向大戶時贏 MLP。** 單獨訓練、兩倍訓練量時 +0.13(約 5%);三種市場混合且不告知類型時,strategic 回合 +0.28(約 35%),但整體尾部風險較大。混合市場的 strategic 回合在 PyTorch 版也得到 +0.28,是可靠的結果;只在 strategic 單獨訓練(1 倍)的優勢不穩定,NumPy 版 +0.16、PyTorch 版 +0.04。它在 flow 單獨訓練時輸給 MLP,兩版都是。
-3. **這不能歸功於 attention。** GRU 的整體效果相近,而且 `TempT` 的參數是 MLP 的三倍多。
-4. **輸入比架構重要。** 拿掉價格漂移和訂單流(專案的 `--drop_feature "drift"`)後,strategic 市場的 MLP 報酬少 18%,GRU 少 23%。
-5. **方向預測加固定庫存懲罰,是最實用的改進。** GRU 在混合市場加上方向預測後報酬多 7%;再加固定懲罰 0.15,最差 5% 回合的平均虧損少 41%,報酬沒有顯著改變。「隨把握調整的懲罰」沒有比固定懲罰好(照事先寫定的標準,沒有證明有效)。看歷史的 Transformer 上有相反的線索,但只測了一種強度。
-6. **模型學到的是訓練市場的大戶。** 只在 strategic 訓練的模型,大戶中途反向時虧超過 9,三種架構都一樣。混合市場訓練時,記憶讓模型在大戶穩定時多賺,反向時也多虧。
-7. **用隨機大戶訓練沒有讓模型更耐變化。** 在三種都沒看過的市場,報酬反而少 0.50 到 0.59(事先寫定的主要指標)。它在 noise、flow 和大戶反向一次時較好,但不再跟著穩定的大戶走(`why_random.py`)。這是取捨,不是免費的穩健性。
-8. **大戶方向的資訊很值錢。** 同樣訓練量下,直接告訴 MLP 大戶方向,報酬從 2.29 升到 2.80,最差 5% 回合的平均從 -0.42 變成 +1.20。兩倍訓練量的 GRU 和 `TempT` 報酬已達到 2.85 左右,但尾部仍約為 -0.15,所以剩下的差距主要是風險。
+### 哪個模型好
 
-9. **降低訓練雜訊的技巧有代價。** GAE lambda 改成 0.8 讓平均報酬多 5% 到 6%(事先寫定的主要指標),但模型變短視:平靜市場多賺,遇到大戶時虧更多。只把後期批次變大,在同樣資料量下沒有比較好(`DESIGN_tricks.md`)。
-10. **訓練 10 倍:平均多賺 19% 到 36%,但風險也變大,沒有通過事先寫定的標準。** 最差 5% 回合的平均虧損多了約七成以上。模型學會拿更大的倉位跟著大戶走,所以大戶反向時也虧更多。混合市場中,練夠久之後 GRU 最好、MLP 次之、看歷史的 Transformer 最差;1 倍訓練量時三者分不出高下(`DESIGN_long.md`)。
-11. **PyTorch 版得到一致的結果。** 同樣的 16 組實驗在 Colab 用 PyTorch 重跑,27 個比較的平均報酬平均只差 0.007,最多差 0.10,校正後沒有任何一項顯著不同。兩版在幾輪後就因小數捨入而分開,等於把實驗重做一次。兩版都成立的優勢:GRU 在 strategic 市場贏 MLP(+0.33 和 +0.18),GRU 和 `TempT` 在混合市場的 strategic 回合贏 MLP。混合市場整體的差距很小(兩版合併 GRU +0.04、`TempT` +0.03),不應強調(`torch_results/`)。
+1. **只看當下盤面的 Transformer(`PoolT`,專案原本的設計)沒有贏 MLP。** NumPy 版在修正後的市場和原版規則下,三個市場都沒有顯著差異。兩版合併後,它在 strategic 市場少 0.16(p = 0.01,事後分析,未校正)。所以是「沒有比較好,可能更差」。
+2. **有大戶時,記憶有幫助。** 混合市場的大戶回合中,兩版合併 GRU 比 MLP 多賺 22%,看歷史的 Transformer(`TempT`)多 36%,兩版都成立。沒有大戶時沒有好處,`TempT` 在 flow 市場甚至輸給 MLP。
+3. **GRU 就夠了。** `TempT` 在大戶回合賺較多,但最差 5% 回合也虧較多。只在 strategic 訓練時,GRU 的優勢兩版都成立(+0.33 和 +0.18),`TempT` 的優勢不穩定(+0.16 和 +0.04)。
+4. **輸入比架構重要。** 拿掉價格漂移和訂單流後,strategic 市場的 MLP 報酬少 18%,GRU 少 23%。直接告訴 MLP 大戶方向,報酬從 2.29 升到 2.80,最差 5% 回合的平均從 -0.42 變成 +1.20。
+
+### 怎麼降低風險
+
+![每種懲罰強度的平均獲利和最差情況](../../figures/report_penalty.png)
+
+*越上面賺越多,越右邊最差情況虧越少。數字是懲罰強度。*
+
+5. **方向預測加固定庫存懲罰,是最實用的改進。** GRU 加上方向預測後報酬多 7%;再加固定懲罰 0.15,最差 5% 回合的平均虧損少 41%,報酬沒有顯著改變。「隨把握調整的懲罰」沒有比較好。`TempT` 上有相反的線索,但只測了一種強度。
+6. **降低訓練雜訊的技巧有代價。** GAE lambda 改成 0.8 讓平均報酬多 5% 到 6%,但遇到大戶時虧更多。只把後期批次變大,沒有比較好(`DESIGN_tricks.md`)。
+
+### 訓練更久會怎樣
+
+![10 倍訓練的結果](../../figures/report_long.png)
+
+*左:平均獲利。中:最差 5% 回合的平均。右:大戶中途反向時的平均。藍色是 1 倍訓練,橘色是 10 倍。*
+
+7. **訓練 10 倍,平均多賺 19% 到 36%,但風險也變大,沒有通過事先寫定的標準。** 模型學會拿更大的倉位跟著大戶走。練夠久之後 GRU 最好、MLP 次之、`TempT` 最差;1 倍時三者分不出高下(`DESIGN_long.md`)。
+
+### 市場改變時會怎樣
+
+![大戶行為改變時的平均獲利](../../figures/report_stress.png)
+
+*綠色:每回合都有大戶的訓練。藍色:混合市場。橘色:混合市場加上行為多變的大戶。*
+
+8. **模型學到的是訓練市場的大戶。** 只在 strategic 訓練的模型,大戶中途反向時虧超過 9(約 190 點),三種架構都一樣。混合市場訓練時,記憶讓模型在大戶穩定時多賺,反向時也多虧。
+9. **用多變的大戶訓練是取捨。** 在三種都沒看過的市場,報酬少 0.50 到 0.59(事先寫定的主要指標)。它在 noise、flow 和大戶反向一次時較好,但不再跟著穩定的大戶走。
+
+### 換一套程式重做,結果一樣嗎
+
+10. **主要結論都成立。** 同樣的 16 組實驗在 Colab 用 PyTorch 重跑,27 個比較的平均報酬平均差 0.03,最多差 0.10,校正後沒有任何一項顯著不同。兩版在幾輪後就因小數捨入而分開,等於把訓練重做一次。兩版共用同一個模擬器,所以這不能檢驗模擬器本身;模擬器是另外用逐筆比對檢查的(`checks/verify_replay.py`)。
 
 ## 專案程式中發現的問題
 
@@ -56,19 +96,21 @@
 - `cloud_train.sh`:在雲端機器上訓練,時間到會停,下次從存檔接著跑。Kaggle 用根目錄的 `kaggle_train.ipynb`。
 - `torch_models.py`、`torch_study.py`、`torch_compare.py`:同一套實驗的 PyTorch 版。從 `reference/` 裡 NumPy 版的初始權重、市場和亂數開始,在 Colab 用 `colab_torch_study.ipynb` 執行。
 - `rule_trend.py`、`rule_stress.py`:調過參數的簡單規則。
-- `make_report.py`、`report_template.tex`:產生專案根目錄的 `REPORT_SECTION_REVISED.tex` 和 `figures/memory_tradeoff.png`。
-- `make_flowchart.py`:流程圖和白話版結果圖(`figures/pipeline_*`、`figures/plain_results_*`)。改進計畫在專案根目錄的 `IMPROVEMENT_PLAN.md`。
+- `report_template.md`、`report_numbers.py`、`build_report.py`:產生專案根目錄的 `REPORT.md` 和 `REPORT.pdf`。要改文字請改 `report_template.md`,數字會自動填入。
+- `make_figures.py`:報告和 README 的圖(`figures/report_*.png`)。
+- `make_flowchart.py`:流程圖(`figures/pipeline_en.png`)。
 - `progress.py`:即時訓練進度頁面。
 - `checks/`:驗證程式,`expected/` 是當時的統計比對輸出。
-- `out/`:結果和訓練紀錄。網路權重 `*_w.npz` 不進 git。
+- `out/`:NumPy 版的訓練結果,約 150 MB,沒有放上 GitHub。重新訓練就會產生。
 
 ## 執行
 
-需要 numpy 和 scipy;`checks/` 裡用到原版模擬器的程式,還需要專案本身的套件。
+需要 numpy 和 scipy。剛下載的專案可以直接執行 `torch_compare.py torch_results` 和 `torch_replication.py`;`compare.py`、`stress.py`、`make_figures.py`、`build_report.py` 要先有 `out/` 的訓練結果。`checks/` 裡用到原版模擬器的程式,還需要專案本身的套件。
 
 ```bash
 python compare.py                              # 重建 RESULTS.md
-python make_report.py                          # 重建報告章節和圖(需要 matplotlib)
+python make_figures.py                         # 重畫報告的圖(需要 matplotlib)
+python build_report.py                         # 重建 REPORT.md 和 REPORT.pdf(PDF 需要 Chrome 或 Edge)
 python stress.py; python stress.py report      # 壓力測試
 python progress.py                             # 即時進度,http://localhost:8765
 python baselines.py noise                      # 簡單規則
