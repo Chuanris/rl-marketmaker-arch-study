@@ -38,6 +38,8 @@ class Market(gym.Env):
             terminal_time (int): time at which the simulation should terminate
             time_delta (int): time difference at which the agent trades
             inventory_max (int): maximum allowed absolute inventory (for MM penalty) - optional
+            market_making (bool): rl_agent starts flat instead of holding `volume` lots to sell.
+                Set this for bilateral agents (default False) - optional
         """
 
         assert 'market_env' in config
@@ -165,6 +167,7 @@ class Market(gym.Env):
             # BILATERAL MM: Pass inventory_max to RLAgent
             rl_agent_config['inventory_max'] = self.inventory_max
             rl_agent_config['use_ofi'] = bool(config.get('use_ofi', False))
+            rl_agent_config['market_making'] = bool(config.get('market_making', False))
             if config['market_env'] == 'noise':
                 rl_agent_config['initial_shape_file'] = f'{parent_dir}/initial_shape/noise_65.npz'
             else:

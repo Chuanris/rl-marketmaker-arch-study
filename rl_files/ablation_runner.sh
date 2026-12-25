@@ -82,7 +82,7 @@ for config_str in "${CONFIGS[@]}"; do
       --num_envs "$NUM_ENVS" \
       --num_steps "$NUM_STEPS" \
       --n_eval_episodes "$NUM_EVAL" \
-      --drop_feature "drift" \
+      --drop_feature "None" \
       --tag "$TAG" \
       $AGENT_FLAGS \
       $FEE_FLAGS

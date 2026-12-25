@@ -947,7 +947,7 @@ class RLAgent(ExecutionAgent):
         methods:
             - ... 
     """
-    def __init__(self, action_book_levels, observation_book_levels, volume, terminal_time, start_time, time_delta, priority, initial_shape_file=None, drop_feature=None, inventory_max=None, use_ofi=False) -> None:
+    def __init__(self, action_book_levels, observation_book_levels, volume, terminal_time, start_time, time_delta, priority, initial_shape_file=None, drop_feature=None, inventory_max=None, use_ofi=False, market_making=False) -> None:
         """
         args:
             - action_book_levels: for example if this is = 2, post on the first two levels of the order book, action space is then [m,l1,l2,inactive]
@@ -958,7 +958,11 @@ class RLAgent(ExecutionAgent):
             - time_delta: time delta between actions
             - priority: priority of the agent
             - inventory_max: maximum allowed absolute inventory (for MM) - optional
+            - market_making: False = the agent holds `volume` lots to sell (liquidation task).
+              True = it starts flat, quotes both sides, and the episode ends by time only;
+              `volume` is then only the unit for quote sizes and rewards.
         """
+        self.market_making = bool(market_making)
         if drop_feature is not None:
             assert drop_feature in ['volume',  'order_info', 'drift']
         else:
@@ -1000,6 +1004,16 @@ class RLAgent(ExecutionAgent):
         else:
             # some normalization constant
             self.initial_shape = 20
+
+    def reset(self):
+        super().reset()
+        if self.market_making:
+            self.volume = 0
+
+    def update_position_from_message_list(self, message_list):
+        reward, terminated = super().update_position_from_message_list(message_list)
+        # being flat ends the liquidation task, but it is a normal state for a market maker
+        return reward, terminated and not self.market_making
 
     def _compute_observation_space_length(self):
         """Derive observation size from active feature blocks (no hardcoded level constants)."""
@@ -1206,6 +1220,12 @@ class RLAgent(ExecutionAgent):
             # bid_action = [market%, L0%, L1%, ..., L(K-1)%, inactive%]
             buy_budget = max(0, max_per_side - bid_active + int(curr_bid_vols[-1]))  # can replace overflow
             sell_budget = max(0, max_per_side - ask_active + int(curr_ask_vols[-1]))
+            if self.market_making:
+                # The action is the total size wanted on each level, resting orders included, so
+                # repeating it keeps queue positions. Orders beyond the quoted levels are cancelled.
+                buy_budget = sell_budget = max_per_side
+                bid_orders_in_range = {i for i in bid_orders_in_range if lob.order_map[i].price > best_bid - self.action_book_levels}
+                ask_orders_in_range = {i for i in ask_orders_in_range if lob.order_map[i].price < best_ask + self.action_book_levels}
 
             order_list = []
 
@@ -1297,6 +1317,8 @@ class RLAgent(ExecutionAgent):
                 for order_id in list(lob.order_map_by_agent.get(self.agent_id, set())):
                     if order_id in lob.order_map:
                         order_list.append(Cancellation(self.agent_id, order_id, time))
+                if self.market_making and self.volume < 0:
+                    order_list.append(MarketOrder(self.agent_id, 'ask', -self.volume, time))      # buy back a short position
                 return order_list if order_list else None
         else:
             return None

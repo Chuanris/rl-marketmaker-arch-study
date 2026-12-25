@@ -19,6 +19,7 @@ parent_dir = os.path.dirname(current_dir)
 sys.path.append(parent_dir)
 sys.path.append(current_dir)
 from simulation.market_gym import Market 
+from env_config import market_config
 
 @dataclass
 class Args:
@@ -55,7 +56,7 @@ class Args:
     """to be filled at runtime, should be string type"""
 
     # Algorithm specific arguments
-    drop_feature: Optional[str] = 'drift'
+    drop_feature: Optional[str] = None
     '''feature to be dropped from observation, can be "volume", "order_info", "drift", "None" or None'''
     env_type: str = "strategic"
     """the id of the environment: noise, flow, strategic"""
@@ -1551,12 +1552,9 @@ if __name__ == "__main__":
 
     # environment setup
     print(f'dropping feature: {args.drop_feature}') if args.drop_feature is not None else print('not dropping any feature')
-    base_cfg = {'market_env': args.env_type, 'execution_agent': 'rl_agent', 'volume': args.num_lots,
-                'terminal_time': args.terminal_time, 'time_delta': args.time_delta,
-                'drop_feature': args.drop_feature, 'maker_rebate': args.maker_rebate, 'taker_fee': args.taker_fee}
-    configs = [{**base_cfg, 'seed': args.seed + s} for s in range(args.num_envs)]
+    configs = [market_config(args, args.seed + s) for s in range(args.num_envs)]
     if args.exp_name == 'normal':
-        configs = [{**base_cfg, 'seed': args.seed + s, 'transform_action': True} for s in range(args.num_envs)]
+        configs = [{**config, 'transform_action': True} for config in configs]
     env_fns = [make_env(config) for config in configs]
     # Windows: AsyncVectorEnv uses 'spawn' which reloads torch+CUDA in every worker,
     # exhausting the paging file with large num_envs. Use SyncVectorEnv on Windows
@@ -1872,9 +1870,7 @@ if __name__ == "__main__":
         print('using deterministic actions for evaluation')
 
         # Use SINGLE non-vectorized environment to avoid AsyncVectorEnv final_info issues
-        config = {'market_env': args.env_type, 'execution_agent': 'rl_agent', 'volume': args.num_lots,
-                  'seed': args.eval_seed, 'terminal_time': args.terminal_time, 'time_delta': args.time_delta,
-                  'drop_feature': args.drop_feature, 'maker_rebate': args.maker_rebate, 'taker_fee': args.taker_fee}
+        config = market_config(args, args.eval_seed)
         print('evaluation config:')
         print(config)
 
