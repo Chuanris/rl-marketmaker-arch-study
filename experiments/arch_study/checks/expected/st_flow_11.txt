@@ -1,0 +1,6 @@
+flow      orig n=96 (17 steps/s) fast n=3200 (1111 steps/s) queue merges=0
+   return         orig    -0.62 (sd   1.37)  fast    -0.48 (sd   1.46)  z=-1.0
+   price drift    orig    -0.88 (sd   0.66)  fast    -0.79 (sd   0.76)  z=-1.3
+   |drift|        orig     0.92 (sd   0.60)  fast     0.90 (sd   0.62)  z=+0.3
+   noise events   orig  1284.33 (sd  63.47)  fast  1275.30 (sd  61.93)  z=+1.4
+   passive fills  orig    31.26 (sd   6.78)  fast    31.02 (sd   6.52)  z=+0.3

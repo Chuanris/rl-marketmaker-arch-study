@@ -1,0 +1,86 @@
+# 架構比較實驗:MLP、Transformer、GRU 用在做市
+
+問題:Transformer 有沒有比 MLP 好?在什麼情況下?所有數字都在 [RESULTS.md](RESULTS.md),由 `compare.py` 從 `out/*.npz` 產生。
+
+## 結論
+
+1. **只看當下盤面的 Transformer(`PoolT`,專案原本的設計)沒有贏 MLP。** 修正後的市場和原版規則下,三個市場的平均報酬都沒有顯著差異。
+2. **看歷史的 Transformer(`TempT`)在有單向大戶時贏 MLP。** 單獨訓練、兩倍訓練量時 +0.13(約 5%);三種市場混合且不告知類型時,strategic 回合 +0.28(約 35%),但整體尾部風險較大。它在 flow 單獨訓練時輸給 MLP。
+3. **這不能歸功於 attention。** GRU 的整體效果相近,而且 `TempT` 的參數是 MLP 的三倍多。
+4. **輸入比架構重要。** 拿掉價格漂移和訂單流(專案的 `--drop_feature "drift"`)後,strategic 市場的 MLP 報酬少 18%,GRU 少 23%。
+5. **方向預測加固定庫存懲罰,是最實用的改進。** GRU 在混合市場加上方向預測後報酬多 7%;再加固定懲罰 0.15,最差 5% 回合的平均虧損少 41%,報酬沒有顯著改變。「隨把握調整的懲罰」沒有比固定懲罰好(照事先寫定的標準,沒有證明有效)。看歷史的 Transformer 上有相反的線索,但只測了一種強度。
+6. **模型學到的是訓練市場的大戶。** 只在 strategic 訓練的模型,大戶中途反向時虧超過 9,三種架構都一樣。混合市場訓練時,記憶讓模型在大戶穩定時多賺,反向時也多虧。
+7. **用隨機大戶訓練沒有讓模型更耐變化。** 在三種都沒看過的市場,報酬反而少 0.50 到 0.59(事先寫定的主要指標)。它在 noise、flow 和大戶反向一次時較好,但不再跟著穩定的大戶走(`why_random.py`)。這是取捨,不是免費的穩健性。
+8. **大戶方向的資訊很值錢。** 同樣訓練量下,直接告訴 MLP 大戶方向,報酬從 2.29 升到 2.80,最差 5% 回合的平均從 -0.42 變成 +1.20。兩倍訓練量的 GRU 和 `TempT` 報酬已達到 2.85 左右,但尾部仍約為 -0.15,所以剩下的差距主要是風險。
+
+9. **降低訓練雜訊的技巧有代價。** GAE lambda 改成 0.8 讓平均報酬多 5% 到 6%(事先寫定的主要指標),但模型變短視:平靜市場多賺,遇到大戶時虧更多。只把後期批次變大,在同樣資料量下沒有比較好(`DESIGN_tricks.md`)。
+
+## 專案程式中發現的問題
+
+以下前兩項和收盤平倉、遠處舊單、輸入被拿掉的問題,已在專案程式修正(`simulation/`、`rl_files/env_config.py`、`tests/test_market_making_mode.py`)。舊的 `rewards/` 是修正前的結果。
+
+- **隱藏的 20 lots:** `ExecutionAgent.reset` 讓 agent 開局就持有 20 lots,回報的庫存卻是 0,收盤時才賣掉。完全不掛單的策略也會有損益(`checks/hidden_inventory.py`)。
+- **掛單量計算:** 目標量是 `動作 x (10 - 已掛單量)`,所以掛滿後,下一步會全部撤單,失去排隊位置。這是讀程式碼得到的結論。
+- **temporal attention v1-v4:** PPO 更新時,歷史資料來自打亂的 minibatch,不是真正的歷史,結果不可靠。這也是讀程式碼得到的結論。
+
+## 實驗設定
+
+| | 修正後的市場(`--mode fixed`) | 原版規則(`--mode orig`) |
+|---|---|---|
+| 起始庫存 | 0 | 隱藏的 20 lots |
+| 輸入 | 41 維,含漂移、訂單流和各價位排隊量 | 專案原本的 63 維 |
+| 每步獎勵 | 持倉以中價計算的損益變化 | 只算成交現金流 |
+
+共同設定:含手續費、PPO、每組 6 個訓練 seed、每個模型用 2,000 個新回合評估(混合市場約 4,000)。訓練量是 20 萬步(兩倍組 41 萬步),專案原本是 64 萬步。
+
+| 模型 | 說明 |
+|---|---|
+| `MLP`、`MLPBig` | 專案基準;參數加到約 1.8 倍的版本 |
+| `PoolT` | 專案的 Transformer:5 個價位 token,只看當下 |
+| `LevelT`、`LevelNoAtt` | 10 個價位 token + 1 個狀態 token;後者拿掉 attention |
+| `TempT` | 回看這一回合每一步的 Transformer |
+| `GRU`、`EMA`、`MLPHist` | 其他記憶方式:循環網路、可學習的衰減平均、直接輸入全部歷史 |
+
+## 檔案
+
+- `fastsim.py`:快速模擬器。`nn.py`:numpy 自動微分(這台電腦的 Windows 政策擋住了 PyTorch)。`models.py`:所有網路。
+- `train.py`:主要訓練程式。`train_nodrift.py`、`train_oracle.py`、`train_mix.py`:遮住輸入、告知大戶方向、混合市場。
+- `baselines.py`:不用 AI 的簡單掛單規則。
+- `train_belief.py`、`analyze_belief.py`:方向預測和庫存懲罰(設計見 `DESIGN_belief.md`)。
+- `whales.py`、`train_robust.py`、`stress.py`、`why_random.py`:會變化的大戶、訓練、壓力測試、原因分析(設計見 `DESIGN_robust.md`)。
+- `train_tricks.py`、`run_tricks.sh`、`analyze_tricks.py`、`why_tricks.py`:降低訓練雜訊的小實驗。
+- `rule_trend.py`、`rule_stress.py`:調過參數的簡單規則。
+- `make_report.py`、`report_template.tex`:產生專案根目錄的 `REPORT_SECTION_REVISED.tex` 和 `figures/memory_tradeoff.png`。
+- `make_flowchart.py`:流程圖和白話版結果圖(`figures/pipeline_*`、`figures/plain_results_*`)。改進計畫在專案根目錄的 `IMPROVEMENT_PLAN.md`。
+- `progress.py`:即時訓練進度頁面。
+- `checks/`:驗證程式,`expected/` 是當時的統計比對輸出。
+- `out/`:結果和訓練紀錄。網路權重 `*_w.npz` 不進 git。
+
+## 執行
+
+需要 numpy 和 scipy;`checks/` 裡用到原版模擬器的程式,還需要專案本身的套件。
+
+```bash
+python compare.py                              # 重建 RESULTS.md
+python make_report.py                          # 重建報告章節和圖(需要 matplotlib)
+python stress.py; python stress.py report      # 壓力測試
+python progress.py                             # 即時進度,http://localhost:8765
+python baselines.py noise                      # 簡單規則
+python checks/gradcheck.py                     # 梯度檢查
+python checks/verify_replay.py strategic 12 5 fixed  # 與修正後的專案逐筆比對(orig = 修正前的規則)
+python checks/check_belief.py                  # 方向預測和懲罰
+python checks/gradient_noise.py GRU 0 trained  # 每批資料的雜訊,比較降低雜訊的技巧(結果在 out/gradient_noise.csv)
+python checks/check_tricks.py                  # 降低雜訊的訓練程式
+python checks/check_whales.py                  # 會變化的大戶
+python checks/verify_stats.py noise 40 11      # 與原版統計比對
+python checks/hidden_inventory.py strategic 60 # 隱藏的 20 lots
+PY=python bash run_all.sh                      # 全部重新訓練,約 7 小時,會覆寫 out/
+```
+
+## 限制
+
+- 模擬市場,不是真實資料。
+- 每組只有 6 個 seed,而且做了很多項比較、沒有校正 p 值。p 在 0.01 到 0.05 之間的結果只算初步證據。
+- 記憶模型是看到 GRU 表現好之後才加的後續實驗,不是事先規劃的。
+- 混合市場中,每種市場的訓練量只有單獨訓練時的一半以下,兩者的報酬不能直接相比。
+- strategic 的獲利主要來自跟著大戶抱庫存,比較像順勢交易。

@@ -1,0 +1,6 @@
+strategic orig n=92 (17 steps/s) fast n=3200 (971 steps/s) queue merges=0
+   return         orig    -1.54 (sd   4.83)  fast    -1.04 (sd   4.57)  z=-1.0
+   price drift    orig    -0.87 (sd   4.77)  fast    -0.51 (sd   4.70)  z=-0.7
+   |drift|        orig     4.79 (sd   0.73)  fast     4.66 (sd   0.79)  z=+1.8
+   noise events   orig  1497.47 (sd  54.08)  fast  1485.40 (sd  63.04)  z=+2.1
+   passive fills  orig    22.07 (sd   5.05)  fast    22.46 (sd   5.14)  z=-0.7

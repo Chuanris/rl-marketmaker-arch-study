@@ -1,0 +1,5 @@
+__pycache__/
+# network weights: 48 MB, reproducible with run_all.sh
+out/*_w.npz
+# the repo ignores *.log; keep these training logs
+!out/*.log
