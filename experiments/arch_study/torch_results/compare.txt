@@ -1,0 +1,54 @@
+
+=== flow (1 point = 0.05)
+network    seeds |               mean return                |      worst-5% mean      
+                 |    NumPy  PyTorch     gap      p seed sd |    NumPy  PyTorch    gap
+TempT          6 |    1.413    1.386  -0.027   0.28   0.038 |     0.04     0.04  +0.00
+MLP            6 |    1.499    1.500  +0.001   0.96   0.029 |     0.17     0.16  -0.01
+MLPBig         6 |    1.475    1.503  +0.027   0.27   0.041 |     0.14     0.10  -0.04
+PoolT          6 |    1.489    1.448  -0.041   0.26   0.046 |     0.09    -0.06  -0.14
+LevelT         6 |    1.507    1.497  -0.010   0.77   0.058 |    -0.01    -0.00  +0.00
+LevelNoAtt     6 |    1.351    1.382  +0.031   0.01   0.043 |    -0.83    -0.70  +0.14
+GRU            6 |    1.494    1.490  -0.003   0.87   0.021 |     0.19     0.20  +0.01
+advantage over the MLP in mean return, NumPy -> PyTorch:  TempT -0.086 -> -0.114  MLPBig -0.024 -> +0.003  PoolT -0.010 -> -0.052  LevelT +0.008 -> -0.003  LevelNoAtt -0.148 -> -0.118  GRU -0.005 -> -0.010
+training scores of all networks agree to 0.001 for the first 2 of 160 rounds
+
+=== noise (1 point = 0.05)
+network    seeds |               mean return                |      worst-5% mean      
+                 |    NumPy  PyTorch     gap      p seed sd |    NumPy  PyTorch    gap
+TempT          6 |    1.243    1.278  +0.035   0.46   0.056 |    -0.32    -0.41  -0.09
+MLP            6 |    1.292    1.334  +0.042   0.06   0.024 |    -0.36    -0.32  +0.04
+MLPBig         6 |    1.289    1.336  +0.047   0.19   0.076 |    -0.31    -0.37  -0.05
+PoolT          6 |    1.312    1.253  -0.059   0.06   0.045 |    -0.52    -0.40  +0.12
+LevelT         6 |    1.288    1.276  -0.012   0.45   0.052 |    -0.46    -0.43  +0.03
+LevelNoAtt     6 |    1.222    1.192  -0.030   0.57   0.035 |    -1.16    -1.28  -0.11
+GRU            6 |    1.274    1.301  +0.027   0.32   0.048 |    -0.35    -0.26  +0.09
+advantage over the MLP in mean return, NumPy -> PyTorch:  TempT -0.050 -> -0.057  MLPBig -0.003 -> +0.002  PoolT +0.019 -> -0.082  LevelT -0.004 -> -0.058  LevelNoAtt -0.070 -> -0.142  GRU -0.018 -> -0.033
+training scores of all networks agree to 0.001 for the first 2 of 160 rounds
+
+=== strategic (1 point = 0.05)
+network    seeds |               mean return                |      worst-5% mean      
+                 |    NumPy  PyTorch     gap      p seed sd |    NumPy  PyTorch    gap
+TempT          6 |    2.448    2.407  -0.041   0.66   0.098 |    -0.59    -0.63  -0.04
+MLPHist        6 |    2.566    2.579  +0.013   0.70   0.060 |    -0.53    -0.69  -0.16
+MLP            6 |    2.287    2.371  +0.084   0.09   0.086 |    -0.42    -0.31  +0.12
+MLPBig         6 |    2.368    2.402  +0.034   0.43   0.064 |    -0.43    -0.31  +0.12
+PoolT          6 |    2.197    2.142  -0.055   0.22   0.133 |    -0.45    -0.89  -0.44
+LevelT         6 |    2.229    2.332  +0.103   0.29   0.127 |    -0.70    -0.61  +0.09
+LevelNoAtt     6 |    1.378    1.414  +0.036   0.01   0.035 |    -1.34    -1.37  -0.03
+GRU            6 |    2.614    2.555  -0.059   0.11   0.067 |    -0.60    -0.38  +0.22
+advantage over the MLP in mean return, NumPy -> PyTorch:  TempT +0.161 -> +0.036  MLPHist +0.279 -> +0.208  MLPBig +0.081 -> +0.031  PoolT -0.089 -> -0.229  LevelT -0.058 -> -0.039  LevelNoAtt -0.909 -> -0.957  GRU +0.327 -> +0.184
+training scores of all networks agree to 0.001 for the first 3 of 160 rounds
+
+=== mixed markets (1 point = 0.05)
+network    seeds |               mean return                |      worst-5% mean      
+                 |    NumPy  PyTorch     gap      p seed sd |    NumPy  PyTorch    gap
+MLP            6 |    0.959    1.001  +0.042   0.07   0.045 |    -0.64    -0.78  -0.14
+EMA            6 |    0.953    0.960  +0.007   0.82   0.043 |    -0.70    -0.66  +0.05
+GRU            6 |    1.028    1.015  -0.013   0.44   0.040 |    -0.72    -0.68  +0.03
+TempT          6 |    1.010    1.015  +0.005   0.81   0.023 |    -0.91    -0.91  +0.00
+MLPHist        6 |    0.847    0.861  +0.014   0.48   0.037 |    -0.96    -0.92  +0.04
+advantage over the MLP in mean return, NumPy -> PyTorch:  EMA -0.006 -> -0.041  GRU +0.069 -> +0.014  TempT +0.051 -> +0.014  MLPHist -0.112 -> -0.140
+training scores of all networks agree to 0.001 for the first 7 of 200 rounds
+
+time: memory_flow 24 min on cpu, 27% of it in the simulator; memory_noise 20 min on cpu, 27% of it in the simulator; memory_strategic_a 16 min on cpu, 45% of it in the simulator; memory_strategic_b 17 min on cpu, 45% of it in the simulator; mixed_s0 13 min on cpu, 61% of it in the simulator; mixed_s1 13 min on cpu, 61% of it in the simulator; mixed_s2 15 min on cpu, 60% of it in the simulator; mixed_s3 14 min on cpu, 61% of it in the simulator; mixed_s4 14 min on cpu, 61% of it in the simulator; mixed_s5 14 min on cpu, 61% of it in the simulator; single_flow_a 25 min on cpu, 54% of it in the simulator; single_flow_b 25 min on cpu, 54% of it in the simulator; single_noise_a 23 min on cpu, 53% of it in the simulator; single_noise_b 24 min on cpu, 54% of it in the simulator; single_strategic_a 27 min on cpu, 60% of it in the simulator; single_strategic_b 27 min on cpu, 60% of it in the simulator
+figure: torch_results/compare.png

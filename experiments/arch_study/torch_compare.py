@@ -1,16 +1,17 @@
 """PyTorch results next to the NumPy results that started from the same weights, markets and random numbers.
-Usage: python torch_compare.py -> table on screen and torch_out/compare.png. Works with whatever jobs are finished."""
-import glob, os
+Usage: python torch_compare.py [folder] -> table on screen and <folder>/compare.png. Works with whatever jobs are finished.
+The default folder is torch_out (your own run); torch_results holds the complete Colab run of 2026-12-25."""
+import glob, os, sys
 import numpy as np
 from scipy import stats
 import analyze as A
 HERE = os.path.dirname(os.path.abspath(__file__)); NAMES = dict(mix='mixed markets', noise='noise', flow='flow', strategic='strategic')
 
 
-def load():
+def load(folder='torch_out'):
     """-> {env: {network: {seed: (numpy, torch)}}} with dicts of ret and curve, and the list of time records"""
     D, times = {}, []
-    for p in sorted(glob.glob(f'{HERE}/torch_out/*.npz')):
+    for p in sorted(glob.glob(f'{HERE}/{folder}/*.npz')):
         job = os.path.basename(p)[:-4]
         with np.load(p) as t, np.load(f'{HERE}/reference/{job}.npz') as n:
             assert t['runs'].tolist() == n['runs'].tolist() and t['ret'].shape == n['ret'].shape; times.append((job, float(t['seconds']), float(t['sim_seconds']), str(t['device'])))
@@ -61,6 +62,6 @@ def draw(D, path):
 
 
 if __name__ == '__main__':
-    D, times = load()
+    folder = sys.argv[1] if len(sys.argv) > 1 else 'torch_out'; D, times = load(folder)
     if not D: raise SystemExit('nothing finished yet: run torch_study.py first')
-    report(D, times); draw(D, f'{HERE}/torch_out/compare.png'); print('figure: torch_out/compare.png')
+    report(D, times); draw(D, f'{HERE}/{folder}/compare.png'); print(f'figure: {folder}/compare.png')

@@ -4,8 +4,8 @@
 
 ## 結論
 
-1. **只看當下盤面的 Transformer(`PoolT`,專案原本的設計)沒有贏 MLP。** 修正後的市場和原版規則下,三個市場的平均報酬都沒有顯著差異。
-2. **看歷史的 Transformer(`TempT`)在有單向大戶時贏 MLP。** 單獨訓練、兩倍訓練量時 +0.13(約 5%);三種市場混合且不告知類型時,strategic 回合 +0.28(約 35%),但整體尾部風險較大。它在 flow 單獨訓練時輸給 MLP。
+1. **只看當下盤面的 Transformer(`PoolT`,專案原本的設計)沒有贏 MLP。** NumPy 版在修正後的市場和原版規則下,三個市場的平均報酬都沒有顯著差異。用 PyTorch 重做一次後,它在 strategic 市場比 MLP 少 0.23;兩版合併少 0.16(p = 0.01,事後分析,未校正)。所以是「沒有比較好,可能更差」。
+2. **看歷史的 Transformer(`TempT`)在有單向大戶時贏 MLP。** 單獨訓練、兩倍訓練量時 +0.13(約 5%);三種市場混合且不告知類型時,strategic 回合 +0.28(約 35%),但整體尾部風險較大。混合市場的 strategic 回合在 PyTorch 版也得到 +0.28,是可靠的結果;只在 strategic 單獨訓練(1 倍)的優勢不穩定,NumPy 版 +0.16、PyTorch 版 +0.04。它在 flow 單獨訓練時輸給 MLP,兩版都是。
 3. **這不能歸功於 attention。** GRU 的整體效果相近,而且 `TempT` 的參數是 MLP 的三倍多。
 4. **輸入比架構重要。** 拿掉價格漂移和訂單流(專案的 `--drop_feature "drift"`)後,strategic 市場的 MLP 報酬少 18%,GRU 少 23%。
 5. **方向預測加固定庫存懲罰,是最實用的改進。** GRU 在混合市場加上方向預測後報酬多 7%;再加固定懲罰 0.15,最差 5% 回合的平均虧損少 41%,報酬沒有顯著改變。「隨把握調整的懲罰」沒有比固定懲罰好(照事先寫定的標準,沒有證明有效)。看歷史的 Transformer 上有相反的線索,但只測了一種強度。
@@ -15,6 +15,7 @@
 
 9. **降低訓練雜訊的技巧有代價。** GAE lambda 改成 0.8 讓平均報酬多 5% 到 6%(事先寫定的主要指標),但模型變短視:平靜市場多賺,遇到大戶時虧更多。只把後期批次變大,在同樣資料量下沒有比較好(`DESIGN_tricks.md`)。
 10. **訓練 10 倍:平均多賺 19% 到 36%,但風險也變大,沒有通過事先寫定的標準。** 最差 5% 回合的平均虧損多了約七成以上。模型學會拿更大的倉位跟著大戶走,所以大戶反向時也虧更多。混合市場中,練夠久之後 GRU 最好、MLP 次之、看歷史的 Transformer 最差;1 倍訓練量時三者分不出高下(`DESIGN_long.md`)。
+11. **PyTorch 版得到一致的結果。** 同樣的 16 組實驗在 Colab 用 PyTorch 重跑,27 個比較的平均報酬平均只差 0.007,最多差 0.10,校正後沒有任何一項顯著不同。兩版在幾輪後就因小數捨入而分開,等於把實驗重做一次。兩版都成立的優勢:GRU 在 strategic 市場贏 MLP(+0.33 和 +0.18),GRU 和 `TempT` 在混合市場的 strategic 回合贏 MLP。混合市場整體的差距很小(兩版合併 GRU +0.04、`TempT` +0.03),不應強調(`torch_results/`)。
 
 ## 專案程式中發現的問題
 
@@ -51,6 +52,7 @@
 - `whales.py`、`train_robust.py`、`stress.py`、`why_random.py`:會變化的大戶、訓練、壓力測試、原因分析(設計見 `DESIGN_robust.md`)。
 - `train_tricks.py`、`run_tricks.sh`、`analyze_tricks.py`、`why_tricks.py`:降低訓練雜訊的小實驗。
 - `mixsim.py`、`train_long.py`、`run_long.sh`、`analyze_long.py`、`why_long.py`:10 倍訓練(可中斷後接著跑)和分析。
+- `torch_results/`、`torch_replication.py`:2026-12-25 在 Colab 跑完的 PyTorch 結果,以及哪些結論在兩版都成立。`compare.txt` 和 `replication.txt` 是完整表格。
 - `cloud_train.sh`:在雲端機器上訓練,時間到會停,下次從存檔接著跑。Kaggle 用根目錄的 `kaggle_train.ipynb`。
 - `torch_models.py`、`torch_study.py`、`torch_compare.py`:同一套實驗的 PyTorch 版。從 `reference/` 裡 NumPy 版的初始權重、市場和亂數開始,在 Colab 用 `colab_torch_study.ipynb` 執行。
 - `rule_trend.py`、`rule_stress.py`:調過參數的簡單規則。
@@ -75,6 +77,8 @@ python checks/verify_replay.py strategic 12 5 fixed  # 與修正後的專案逐�
 python checks/check_belief.py                  # 方向預測和懲罰
 python checks/gradient_noise.py GRU 0 trained  # 每批資料的雜訊,比較降低雜訊的技巧(結果在 out/gradient_noise.csv)
 python checks/check_tricks.py                  # 降低雜訊的訓練程式
+python torch_compare.py torch_results          # PyTorch 和 NumPy 的結果比較
+python torch_replication.py                    # 哪些結論在兩版都成立
 python checks/check_long.py                    # 合併的模擬器和 10 倍訓練程式
 python checks/check_torch.py                   # PyTorch 版和 NumPy 版算出相同結果(需要 PyTorch)
 python checks/check_whales.py                  # 會變化的大戶
