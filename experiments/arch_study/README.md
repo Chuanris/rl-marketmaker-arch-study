@@ -51,6 +51,7 @@
 - `whales.py`、`train_robust.py`、`stress.py`、`why_random.py`:會變化的大戶、訓練、壓力測試、原因分析(設計見 `DESIGN_robust.md`)。
 - `train_tricks.py`、`run_tricks.sh`、`analyze_tricks.py`、`why_tricks.py`:降低訓練雜訊的小實驗。
 - `mixsim.py`、`train_long.py`、`run_long.sh`、`analyze_long.py`、`why_long.py`:10 倍訓練(可中斷後接著跑)和分析。
+- `cloud_train.sh`:在雲端機器上訓練,時間到會停,下次從存檔接著跑。Kaggle 用根目錄的 `kaggle_train.ipynb`。
 - `torch_models.py`、`torch_study.py`、`torch_compare.py`:同一套實驗的 PyTorch 版。從 `reference/` 裡 NumPy 版的初始權重、市場和亂數開始,在 Colab 用 `colab_torch_study.ipynb` 執行。
 - `rule_trend.py`、`rule_stress.py`:調過參數的簡單規則。
 - `make_report.py`、`report_template.tex`:產生專案根目錄的 `REPORT_SECTION_REVISED.tex` 和 `figures/memory_tradeoff.png`。
@@ -80,6 +81,7 @@ python checks/check_whales.py                  # 會變化的大戶
 python checks/verify_stats.py noise 40 11      # 與原版統計比對
 python checks/hidden_inventory.py strategic 60 # 隱藏的 20 lots
 PY=python bash run_long.sh                     # 10 倍訓練,約 4 小時
+MINUTES=660 bash cloud_train.sh run_long.sh    # 雲端(Linux),最多跑 11 小時
 PY=python bash run_all.sh                      # 全部重新訓練,約 7 小時,會覆寫 out/
 ```
 
