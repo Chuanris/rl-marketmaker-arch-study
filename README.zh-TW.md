@@ -42,7 +42,7 @@ PyTorch 版的結果相同:27 個比較平均只差 0.7 點。
 
 </details>
 
-![10 倍訓練的結果](figures/long_training_zh.png)
+![10 倍訓練的結果](figures/report_long.png)
 
 *訓練 10 倍:賺得更多,但在壞的回合和大戶反向時也虧更多。黑點是各個訓練 seed。*
 
