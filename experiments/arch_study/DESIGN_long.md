@@ -1,59 +1,61 @@
-# 10 倍訓練:實驗設計(訓練前寫定)
+# Ten times the training: experiment design (written before training)
 
-**問題:**
-1. 維持現在的訓練設定,只把訓練量加到 10 倍,模型會不會賺更多,而且風險不變大?
-2. 練得夠久以後,MLP、GRU、看歷史的 Transformer(TempT)之間的差距還在嗎?
+**English** | [繁體中文 (original)](DESIGN_long.zh-TW.md)
 
-| | 1 倍 | 10 倍 |
+**Questions:**
+1. If we keep the current training settings and only train 10 times longer, do the networks earn more without more risk?
+2. After enough training, are there still differences between the MLP, the GRU and the Transformer that sees the history (TempT)?
+
+| | 1x | 10x |
 |---|---|---|
-| 訓練輪數 | 200 | 2,000 |
-| 每輪回合數 | 129 | 129 |
-| 總回合數 | 25,800 | 258,000 |
-| 探索雜訊 | 1 線性降到 0.32 | 相同,拉長到整段訓練 |
+| Training rounds | 200 | 2,000 |
+| Episodes per round | 129 | 129 |
+| Total episodes | 25,800 | 258,000 |
+| Exploration noise | falls linearly from 1 to 0.32 | the same, stretched over the whole training |
 
-**共同設定:** 混合市場(noise / flow / strategic 各三分之一)、seed 12 到 17、lambda 1、批次不變、固定學習率 5e-4、每個模型用 3,984 個新回合測試。MLP 和 GRU 的 1 倍結果直接用 `DESIGN_tricks.md` 的 `now`;TempT 的 1 倍這次補跑。
+**Common settings:** mixed market (one third each of noise / flow / strategic), seeds 12 to 17, lambda 1, unchanged batch size, constant learning rate 5e-4, 3,984 new test episodes per network. The 1x results of the MLP and GRU are the `now` runs of [DESIGN_tricks.md](DESIGN_tricks.md); the 1x runs of TempT are added here.
 
-**判斷 1(每個模型各自判斷):** 10 倍對 1 倍,以 seed 成對 t 檢定,三個模型用 Holm 校正。**兩項都要成立才算成功:**
-- 平均報酬較高,校正後 p < 0.05
-- 最差 5% 回合的平均,不能比 1 倍多虧超過 0.05(1 點),也不能顯著變差(p < 0.05)
+**Test 1 (each network separately):** 10x against 1x, t test paired by seed, Holm correction over the three networks. **Success needs both:**
+- higher average reward, with corrected p < 0.05
+- the average of the worst 5% of episodes is not more than 0.05 (1 point) worse than at 1x, and not significantly worse (p < 0.05)
 
-**判斷 2:** 10 倍訓練後,GRU - MLP、TempT - MLP、TempT - GRU 的平均報酬差(Welch t 檢定,Holm 校正)。
-- 校正後 p < 0.05:有差距
-- 95% 信賴區間完全在 -0.05 到 +0.05(正負 1 點)之內:可以說差距消失
-- 其他情況:不能下結論。「不顯著」不等於「一樣」
+**Test 2:** after 10x training, the differences in average reward GRU - MLP, TempT - MLP and TempT - GRU (Welch t test, Holm correction).
+- corrected p < 0.05: there is a difference
+- 95% confidence interval entirely within -0.05 to +0.05 (plus or minus 1 point): the difference can be said to have disappeared
+- otherwise: no conclusion. "Not significant" does not mean "the same"
 
-**同時要報告:** 三種市場各自的結果、大戶停手 / 反向 / 變快時的表現(`stress.py`)、訓練曲線最後是否還在上升。
+**Also to report:** results in each of the three markets, performance when the whale stops / reverses / speeds up (`stress.py`), and whether the learning curves are still rising at the end.
 
-**速度:** 三種市場合併成一個模擬器一起跑(`mixsim.py`),亂數順序和原本相同,結果必須和舊模擬器完全一致(`checks/check_long.py`)。
+**Speed:** the three markets run together in one combined simulator (`mixsim.py`). Random numbers are used in the same order as before, and results must match the old simulator exactly (`checks/check_long.py`).
 
 ---
 
-## 結果(訓練後補上,上面的設計沒有改動)
+## Results (added after training; the design above was not changed)
 
-6 個 seed 全部跑完,約 3 小時 50 分鐘。
+All 6 seeds finished, in about 3 hours 50 minutes.
 
-**判斷 1:三個模型都沒有通過。** 平均報酬變高,但風險也變大。
+**Test 1: none of the three networks passes.** Average reward rises, but so does risk.
 
-| | 平均報酬,1 倍 → 10 倍 | Holm p | 最差 5% 平均,1 倍 → 10 倍 | p | 通過 |
+| | Average reward, 1x → 10x | Holm p | Average of worst 5%, 1x → 10x | p | Pass |
 |---|---|---|---|---|---|
-| MLP | 0.993 → 1.299 | < 0.001 | -0.61 → -1.06 | 0.002 | 否 |
-| GRU | 1.014 → 1.377 | < 0.001 | -0.66 → -1.14 | 0.001 | 否 |
-| TempT | 0.998 → 1.192 | 0.016 | -0.80 → -1.41 | 0.001 | 否 |
+| MLP | 0.993 → 1.299 | < 0.001 | -0.61 → -1.06 | 0.002 | no |
+| GRU | 1.014 → 1.377 | < 0.001 | -0.66 → -1.14 | 0.001 | no |
+| TempT | 0.998 → 1.192 | 0.016 | -0.80 → -1.41 | 0.001 | no |
 
-**判斷 2:差距沒有消失。** 1 倍時三個模型分不出高下;10 倍後:
+**Test 2: the differences did not disappear.** At 1x the three networks cannot be told apart. After 10x:
 
-| | 平均報酬差 [95% CI] | Holm p |
+| | Difference in average reward [95% CI] | Holm p |
 |---|---|---|
 | GRU - MLP | +0.077 [+0.005, +0.149] | 0.039 |
 | TempT - MLP | -0.107 [-0.187, -0.027] | 0.032 |
 | TempT - GRU | -0.184 [-0.277, -0.092] | 0.004 |
 
-**以下是事後分析(`why_long.py`,沒有校正比較次數):**
+**The rest is exploratory (`why_long.py`, not corrected for the number of comparisons):**
 
-- **持倉變大:** 平均持倉 MLP 3.3 → 5.3 手,GRU 3.7 → 6.0 手,TempT 4.0 → 5.7 手。
-- **多賺的錢主要來自跟著大戶持倉:** strategic 回合中,持倉期間價格變動的損益,MLP 每回合 +2 → +12 點,GRU +6 → +19 點。價差和掛單回饋也有增加,但較少。
-- **平均除以標準差沒有變好:** MLP 1.43 → 1.36(p = 0.19),GRU 1.45 → 1.38(p = 0.07),TempT 1.38 → 1.18(p = 0.04)。
-- **大戶中途反向時虧更多:** 平均報酬 MLP -0.66 → -1.50,GRU -0.91 → -2.58,TempT -0.94 → -1.95。
-- **訓練曲線:** 三個模型的最後十分之一都沒有顯著上升。TempT 有兩個 seed(16、17)在最後 20% 往下掉。固定學習率可能是原因,但沒有測試。
+- **Larger positions:** the average position grows from 3.3 to 5.3 lots for the MLP, 3.7 to 6.0 for the GRU and 4.0 to 5.7 for TempT.
+- **The extra profit comes mainly from holding positions with the whale:** in strategic episodes, profit from price moves while holding goes from +2 to +12 points per episode for the MLP and from +6 to +19 for the GRU. Spread and maker rebates also grow, but less.
+- **Average divided by standard deviation does not improve:** MLP 1.43 → 1.36 (p = 0.19), GRU 1.45 → 1.38 (p = 0.07), TempT 1.38 → 1.18 (p = 0.04).
+- **Larger losses when the whale reverses midway:** average reward MLP -0.66 → -1.50, GRU -0.91 → -2.58, TempT -0.94 → -1.95.
+- **Learning curves:** none of the three networks rises significantly in the last tenth of training. Two TempT seeds (16 and 17) fall in the last 20%. The constant learning rate may be the cause, but this was not tested.
 
-**限制:** TempT 較差的結論只適用於這組設定(每回合 10 次決策、固定學習率、沒有為它另外調參數)。
+**Limitation:** the finding that TempT is worse applies only to this setup (10 decisions per episode, constant learning rate, no separate tuning for it).

@@ -1,35 +1,37 @@
-# 兩種降低訓練雜訊的技巧:實驗設計(訓練前寫定)
+# Two tricks for less noisy training: experiment design (written before training)
 
-**問題:** 訓練後期,每批資料算出的更新方向幾乎只剩雜訊(`checks/gradient_noise.py`)。在總回合數相同的情況下,下面兩種做法能不能讓模型賺更多?
+**English** | [繁體中文 (original)](DESIGN_tricks.zh-TW.md)
 
-| 組別 | GAE lambda | 每次更新用的回合數 |
+**Question:** Late in training, the update direction computed from each batch is almost pure noise (`checks/gradient_noise.py`). With the same total number of episodes, can either of the two methods below make the networks earn more?
+
+| Group | GAE lambda | Episodes per update |
 |---|---|---|
-| `now` | 1 | 一直是 129 |
-| `lam` | 0.8 | 一直是 129 |
-| `grow` | 1 | 前半 129,第 100 到 149 輪 258,第 150 到 199 輪 645 |
-| `both` | 0.8 | 同 `grow` |
+| `now` | 1 | always 129 |
+| `lam` | 0.8 | always 129 |
+| `grow` | 1 | 129 in the first half, 258 in rounds 100 to 149, 645 in rounds 150 to 199 |
+| `both` | 0.8 | same as `grow` |
 
-**共同設定:** 混合市場(noise / flow / strategic 各三分之一)、MLP 和 GRU、每組 200 x 129 = 25,800 回合、seed 12 到 17(以前沒用過)、每個模型用 3,984 個新回合測試。同一個 seed 的四組用相同的初始網路和探索亂數。`grow` 的更新次數比較少(135 次,`now` 是 200 次),這是同樣資料量下必然的代價。
+**Common settings:** mixed market (one third each of noise / flow / strategic), MLP and GRU, 200 x 129 = 25,800 episodes per group, seeds 12 to 17 (never used before), 3,984 new test episodes per network. The four groups of one seed share the same initial network and exploration random numbers. `grow` makes fewer updates (135, against 200 for `now`), which is the unavoidable cost of using the same amount of data.
 
-**主要判斷:** 每個 seed 取 MLP 和 GRU 平均報酬的平均,跟 `now` 做成對 t 檢定(6 個 seed),三組比較用 Holm 校正。
-**成功:** 校正後 p < 0.05 而且報酬較高。
-**選設定的規則:** 成功的組別中平均報酬最高的,用在下一步的 10 倍訓練;沒有任何一組成功,就維持 `now`。
-**同時要報告:** 最差 5% 回合的平均、MLP 和 GRU 各自的結果、三種市場各自的結果。
+**Main test:** for each seed, average the mean rewards of MLP and GRU, then a paired t test against `now` (6 seeds), with Holm correction over the three comparisons.
+**Success:** corrected p < 0.05 and higher reward.
+**Rule for choosing the settings:** the successful group with the highest average reward is used for the next step, training 10 times longer. If no group succeeds, keep `now`.
+**Also to report:** the average of the worst 5% of episodes, results for MLP and GRU separately, and results in each of the three markets.
 
-**注意:** 這是 25,800 回合時的結果。訓練更久時雜訊的影響可能更大,`grow` 可能在這裡看不出好處。
+**Note:** these are results at 25,800 episodes. Noise may matter more in longer training, so the benefit of `grow` may not show here.
 
 ---
 
-## 結果(訓練後補上,上面的設計沒有改動)
+## Results (added after training; the design above was not changed)
 
 | | `now` | `lam` | `grow` | `both` |
 |---|---|---|---|---|
-| 平均報酬(主要) | 1.003 | 1.053,p = 0.003 | 0.972,p = 0.018(變差) | 1.062,p = 0.007 |
-| 最差 5% 平均,MLP / GRU | -0.61 / -0.66 | -1.19 / -0.96 | -0.57 / -0.52 | -0.91 / -0.81 |
-| strategic 回合,MLP / GRU | 0.81 / 0.96 | 0.41 / 0.75 | 0.81 / 0.96 | 0.48 / 0.83 |
+| Average reward (main) | 1.003 | 1.053, p = 0.003 | 0.972, p = 0.018 (worse) | 1.062, p = 0.007 |
+| Average of worst 5%, MLP / GRU | -0.61 / -0.66 | -1.19 / -0.96 | -0.57 / -0.52 | -0.91 / -0.81 |
+| Strategic episodes, MLP / GRU | 0.81 / 0.96 | 0.41 / 0.75 | 0.81 / 0.96 | 0.48 / 0.83 |
 
-- **照既定標準:** `lam` 和 `both` 成功,規則選出 `both`。
-- **標準的缺陷:** 只看平均報酬,沒有限制風險。`both` 的平均多 6%,但最差 5% 的虧損在 MLP 多 49%、GRU 多 23%(GRU 的 p = 0.16)。
-- **原因(`why_tricks.py`,事後分析):** lambda 0.8 的模型比較短視。前三次決策時,它在 strategic 市場平均站在大戶的反方向(MLP -2.4 手、GRU -0.9 手;`now` 是 -0.1 和 +0.7)。
-- **沒見過的大戶(事後分析):** 三種市場平均,`both` 少賺 0.16(MLP,p = 0.07)和 0.09(GRU,p = 0.02)。
-- **決定:** 不照規則採用 `both`。這是看到結果後的更改,報告時要說明。
+- **By the criteria set beforehand:** `lam` and `both` succeed, and the rule selects `both`.
+- **Flaw in the criteria:** they look only at average reward and set no limit on risk. `both` earns 6% more on average, but losses in the worst 5% are 49% larger for the MLP and 23% larger for the GRU (p = 0.16 for the GRU).
+- **Cause (`why_tricks.py`, exploratory):** networks trained with lambda 0.8 are more short-sighted. In the first three decisions they are, on average, positioned against the whale in the strategic market (MLP -2.4 lots, GRU -0.9 lots; `now` has -0.1 and +0.7).
+- **Unseen whales (exploratory):** averaged over three markets, `both` earns 0.16 less (MLP, p = 0.07) and 0.09 less (GRU, p = 0.02).
+- **Decision:** do not follow the rule and do not use `both`. This change was made after seeing the results and must be stated when reporting.

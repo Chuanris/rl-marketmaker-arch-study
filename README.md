@@ -1,7 +1,9 @@
 # RL Market Maker: MLP, GRU or Transformer?
 
+**English** | [繁體中文](README.zh-TW.md)
+
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Chuanris/rl-marketmaker-arch-study/blob/main/colab_torch_study.ipynb)
-&nbsp; **[Report](REPORT.md)** ([PDF](REPORT.pdf)) &nbsp;·&nbsp; **[All result tables](experiments/arch_study/RESULTS.md)** &nbsp;·&nbsp; **[中文說明](experiments/arch_study/README.md)**
+&nbsp; **[Report](REPORT.md)** ([PDF](REPORT.pdf)) &nbsp;·&nbsp; **[All result tables](experiments/arch_study/RESULTS.md)** &nbsp;·&nbsp; **[Study details](experiments/arch_study/README.md)**
 
 A market maker offers to buy and sell at the same time and tries to earn the difference. This project trains market makers with reinforcement learning (PPO) on a simulated order book and asks one question: **does a Transformer do better than a simple MLP?**
 

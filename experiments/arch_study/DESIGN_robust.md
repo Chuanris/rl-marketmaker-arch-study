@@ -1,21 +1,23 @@
-# 大戶隨機變化的訓練:實驗設計(訓練前寫定)
+# Training with randomly varied whales: experiment design (written before training)
 
-**問題:** 只看過「固定速度、永不反向」的大戶,模型在市場稍微改變時會大虧。訓練時讓大戶每回合都不同,能不能改善?
+**English** | [繁體中文 (original)](DESIGN_robust.zh-TW.md)
 
-**訓練市場:** 跟原本的混合市場一樣,noise / flow / strategic 各三分之一,只有 strategic 那三分之一改變:
-- 出手間隔:每回合隨機抽 2 到 8 個時間單位(對數均勻;原本固定 3)
-- 方向:一半的回合會反向一次,時間在 15 到 120 之間隨機
+**Question:** Networks that have only seen a whale with a fixed speed that never reverses lose heavily when the market changes a little. Does it help if the whale is different in every training episode?
 
-**比較:** MLP、GRU、TempT 各 6 個 seed,跟原本混合市場訓練的同一批模型比(seed、訓練量相同)。另加 GRU + 固定懲罰 0.15、GRU + 隨把握調整的懲罰 0.3。
+**Training market:** the same as the original mixed market, one third each of noise / flow / strategic. Only the strategic third changes:
+- Time between trades: drawn at random each episode from 2 to 8 time units (log-uniform; originally fixed at 3)
+- Direction: in half of the episodes it reverses once, at a random time between 15 and 120
 
-**測試市場(每個模型每種 500 回合,不重新訓練):**
+**Comparison:** 6 seeds each for MLP, GRU and TempT, against the same networks trained in the original mixed market (same seeds and amount of training). Also GRU + fixed penalty 0.15 and GRU + confidence-scaled penalty 0.3.
 
-| 類型 | 市場 |
+**Test markets (500 episodes per network and market, no retraining):**
+
+| Kind | Markets |
 |---|---|
-| 原本的訓練市場 | noise、flow、strategic(間隔 3) |
-| 新訓練範圍內 | 間隔 6、間隔 2、時間 75 反向 |
-| **兩種訓練都沒看過** | 時間 75 停手、時間 50 和 100 各反向一次、間隔 1.25 |
+| Original training markets | noise, flow, strategic (interval 3) |
+| Within the new training range | interval 6, interval 2, reversal at time 75 |
+| **Seen by neither kind of training** | stop at time 75, reversals at times 50 and 100, interval 1.25 |
 
-**主要判斷:** 三個「都沒看過」的市場的平均報酬,隨機大戶訓練是否高於原本的混合訓練(以 seed 為單位,Welch t 檢定與 95% 信賴區間)。
-**同時要報告的代價:** 在 noise、flow、原本的 strategic 少賺多少。
-**失敗條件:** 主要差距的信賴區間包含 0。
+**Main test:** Is average reward over the three unseen markets higher with random-whale training than with the original mixed training (seed as the unit, Welch t test and 95% confidence interval)?
+**Cost to report as well:** how much less it earns in noise, flow and the original strategic market.
+**Failure condition:** the confidence interval of the main difference includes 0.

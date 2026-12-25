@@ -1,18 +1,20 @@
-# 方向預測 + 隨把握調整的庫存懲罰:實驗設計(訓練前寫定)
+# Direction prediction + confidence-scaled inventory penalty: experiment design (written before training)
 
-**假設:** 模型虧大錢,是因為還沒看清方向就抱庫存。如果懲罰只在沒把握時變重,可以用較少的報酬換到較小的尾部虧損。
+**English** | [繁體中文 (original)](DESIGN_belief.zh-TW.md)
 
-**預測:** 在原本網路的最後一層多接一個輸出 `u`(-1 到 +1),預測「從現在到最後一次決策,中價會移動多少」,目標是 `clip(移動 / 3 ticks, -1, 1)`。標籤只用模型自己看得到的價格,不用模擬器的內部答案。
-**懲罰:** 每步扣 `λ × (1 - u × 庫存方向) × (庫存/20)²`。沒把握時等於固定懲罰;庫存順著有把握的方向時接近 0;逆著時加倍。
+**Hypothesis:** The networks lose big because they hold inventory before the direction is clear. If the penalty is heavy only when the network is unsure, smaller tail losses should cost less reward.
 
-| 組別 | 預測輸出 | 懲罰 | 用途 |
+**Prediction:** The last layer of the original network gets one more output `u` (-1 to +1), which predicts how far the mid price will move from now until the last decision. The target is `clip(move / 3 ticks, -1, 1)`. The label uses only prices the network itself can see, not hidden information from the simulator.
+**Penalty:** Each step costs `λ × (1 - u × inventory direction) × (inventory/20)²`. With no confidence it equals the fixed penalty; it is close to 0 when inventory follows a confident direction, and doubles when inventory goes against it.
+
+| Group | Prediction output | Penalty | Purpose |
 |---|---|---|---|
-| base | 無 | 無 | 基準 |
-| aux | 有 | 無 | 只加預測有沒有用 |
-| fix λ = 0.05, 0.15, 0.4 | 有 | 固定 | 對照組:跟 adapt 只差懲罰方式 |
-| adapt λ = 0.1, 0.3, 0.8 | 有 | 隨把握調整 | 提案 |
+| base | no | none | baseline |
+| aux | yes | none | does prediction alone help? |
+| fix λ = 0.05, 0.15, 0.4 | yes | fixed | control: differs from adapt only in the penalty |
+| adapt λ = 0.1, 0.3, 0.8 | yes | scaled by confidence | proposal |
 
-**條件:** GRU;三種市場混合(不告知類型)與 strategic 單獨訓練;每組 6 個**全新** seed(6-11);評估一律用不含懲罰的真實損益。
+**Conditions:** GRU; the three markets mixed (type not told) and strategic alone; 6 **new** seeds per group (6-11); evaluation always uses the true profit and loss without the penalty.
 
-**主要判斷:** 在平均報酬相同時,adapt 的最差 5% 平均是否高於 fix 的取捨曲線(在 fix 各點之間內插)。以混合市場為主。
-**失敗條件:** 差距的 95% 信賴區間包含 0,就視為沒有證明有效。
+**Main test:** At equal average reward, is adapt's average of the worst 5% above the trade-off curve of fix (interpolated between the fix points)? The mixed market is the main case.
+**Failure condition:** If the 95% confidence interval of the gap includes 0, the idea is treated as not shown to work.

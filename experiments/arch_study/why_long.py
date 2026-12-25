@@ -1,5 +1,5 @@
 """Ten times the training (DESIGN_long.md): where the extra profit and risk come from, changed whales, and the figure. Exploratory, not part of the criteria.
-Needs out/stress_{tricks,long1,long10}.npz (python stress.py tricks long1 long10). Draws ../../figures/long_training_zh.png if matplotlib is present."""
+Needs out/stress_{tricks,long1,long10}.npz (python stress.py tricks long1 long10). Draws ../../figures/long_training_zh.png (the figure of the Traditional Chinese READMEs) if matplotlib is present."""
 import os, numpy as np
 import analyze_long as L, stress
 from analyze_tricks import paired

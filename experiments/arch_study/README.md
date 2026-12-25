@@ -1,140 +1,142 @@
-# MLP、GRU、Transformer 用在做市:架構比較實驗
+# MLP, GRU and Transformer for market making: architecture study
 
-**問題:** Transformer 有沒有比 MLP 好?在什麼情況下?
+**English** | [繁體中文](README.zh-TW.md)
 
-**答案:** 光是換成 Transformer 沒有比較好。市場裡有單向大戶時,「記得前幾步」才有幫助,而且 GRU 就夠用。
+**Question:** Is a Transformer better than an MLP, and if so, when?
 
-完整報告在 [REPORT.md](../../REPORT.md)(英文,[PDF](../../REPORT.pdf)),所有數字的表格在 [RESULTS.md](RESULTS.md)。
+**Answer:** Switching to a Transformer does not help by itself. Remembering earlier decisions helps only when a large one-directional trader (a "whale") is in the market, and a GRU is enough.
 
-![各模型的平均獲利和 MLP 的差距](../../figures/report_memory.png)
+The full report is [REPORT.md](../../REPORT.md) ([PDF](../../REPORT.pdf)). Tables with every number are in [RESULTS.md](RESULTS.md).
 
-*每回合平均獲利和 MLP 的差距。單位是「點」,一點等於一手漲一個最小價位。在線的右邊代表比 MLP 好。黑色是兩個版本合併(6 個 seed,95% 信賴區間),藍色是 NumPy 版,橘色是 PyTorch 版。*
+![Average profit of each network compared with the MLP](../../figures/report_memory.png)
 
-> 下面的「報酬」是程式輸出的數字。乘以 20 就是圖和報告用的點數,例如 1.29 等於約 26 點。
+*Average profit per episode compared with the MLP, in points (one point is one lot gaining one price tick). Right of the line is better than the MLP. Black: both versions together (6 seeds, 95% confidence interval). Blue: NumPy version. Orange: PyTorch version.*
 
-## 四種主要模型
+> "Reward" below is the number the programs print. Multiply it by 20 to get the points used in the figures and the report. For example, 1.29 is about 26 points.
 
-![每種模型決定掛單時看得到什麼](../../figures/report_models.png)
+## The four main networks
 
-*藍色方塊是模型看得到的時間點。由左到右對應下面的 `MLP`、`PoolT`、`GRU`、`TempT`。*
+![What each network can see when it decides its orders](../../figures/report_models.png)
 
-## 結論
+*Blue boxes are the moments each network can see. From left to right they are `MLP`, `PoolT`, `GRU` and `TempT` below. The report calls `PoolT` the Snapshot Transformer and `TempT` the Temporal Transformer.*
 
-### 哪個模型好
+## Findings
 
-1. **只看當下盤面的 Transformer(`PoolT`,專案原本的設計)沒有贏 MLP。** NumPy 版在修正後的市場和原版規則下,三個市場都沒有顯著差異。兩版合併後,它在 strategic 市場少 0.16(p = 0.01,事後分析,未校正)。所以是「沒有比較好,可能更差」。
-2. **有大戶時,記憶有幫助。** 混合市場的大戶回合中,兩版合併 GRU 比 MLP 多賺 22%,看歷史的 Transformer(`TempT`)多 36%,兩版都成立。沒有大戶時沒有好處,`TempT` 在 flow 市場甚至輸給 MLP。
-3. **GRU 就夠了。** `TempT` 在大戶回合賺較多,但最差 5% 回合也虧較多。只在 strategic 訓練時,GRU 的優勢兩版都成立(+0.33 和 +0.18),`TempT` 的優勢不穩定(+0.16 和 +0.04)。
-4. **輸入比架構重要。** 拿掉價格漂移和訂單流後,strategic 市場的 MLP 報酬少 18%,GRU 少 23%。直接告訴 MLP 大戶方向,報酬從 2.29 升到 2.80,最差 5% 回合的平均從 -0.42 變成 +1.20。
+### Which network is better
 
-### 怎麼降低風險
+1. **A Transformer that sees only the current order book (`PoolT`, the project's original design) does not beat the MLP.** In the NumPy version there is no significant difference in any of the three markets, under either the corrected or the original rules. With both versions together, it earns 0.16 less in the strategic market (p = 0.01, exploratory, uncorrected). So it is "not better, possibly worse".
+2. **Memory helps when there is a whale.** In the whale episodes of the mixed market, with both versions together, the GRU earns 22% more than the MLP and the Transformer that sees the history (`TempT`) earns 36% more. Both versions agree. Without a whale there is no gain, and in the flow market `TempT` is even worse than the MLP.
+3. **A GRU is enough.** `TempT` earns more in whale episodes, but it also loses more in the worst 5% of episodes. When training only on the strategic market, the GRU's advantage appears in both versions (+0.33 and +0.18), while that of `TempT` is not stable (+0.16 and +0.04).
+4. **Inputs matter more than architecture.** Without price drift and order flow, reward in the strategic market falls by 18% for the MLP and 23% for the GRU. Telling the MLP the whale's direction raises its reward from 2.29 to 2.80, and the average of its worst 5% of episodes from -0.42 to +1.20.
 
-![每種懲罰強度的平均獲利和最差情況](../../figures/report_penalty.png)
+### How to lower the risk
 
-*越上面賺越多,越右邊最差情況虧越少。數字是懲罰強度。*
+![Average profit and worst case for each penalty strength](../../figures/report_penalty.png)
 
-5. **方向預測加固定庫存懲罰,是最實用的改進。** GRU 加上方向預測後報酬多 7%;再加固定懲罰 0.15,最差 5% 回合的平均虧損少 41%,報酬沒有顯著改變。「隨把握調整的懲罰」沒有比較好。`TempT` 上有相反的線索,但只測了一種強度。
-6. **降低訓練雜訊的技巧有代價。** GAE lambda 改成 0.8 讓平均報酬多 5% 到 6%,但遇到大戶時虧更多。只把後期批次變大,沒有比較好(`DESIGN_tricks.md`)。
+*Higher means more profit. Further right means smaller losses in the worst case. The numbers are penalty strengths.*
 
-### 訓練更久會怎樣
+5. **Direction prediction plus a fixed inventory penalty is the most useful improvement.** Direction prediction raises the GRU's reward by 7%. Adding a fixed penalty of 0.15 cuts the average loss in the worst 5% of episodes by 41%, with no significant change in reward. The penalty that adapts to the network's confidence is not better. There is a hint of the opposite for `TempT`, but only one strength was tested.
+6. **Tricks that make training less noisy have a cost.** Lowering the GAE lambda to 0.8 raises average reward by 5% to 6%, but losses with a whale become larger. Using larger batches only late in training is not better ([DESIGN_tricks.md](DESIGN_tricks.md)).
 
-![10 倍訓練的結果](../../figures/report_long.png)
+### What longer training does
 
-*左:平均獲利。中:最差 5% 回合的平均。右:大戶中途反向時的平均。藍色是 1 倍訓練,橘色是 10 倍。*
+![Results of ten times the training](../../figures/report_long.png)
 
-7. **訓練 10 倍,平均多賺 19% 到 36%,但風險也變大,沒有通過事先寫定的標準。** 模型學會拿更大的倉位跟著大戶走。練夠久之後 GRU 最好、MLP 次之、`TempT` 最差;1 倍時三者分不出高下(`DESIGN_long.md`)。
+*Left: average profit. Middle: average of the worst 5% of episodes. Right: average when the whale reverses midway. Blue is 1x training, orange is 10x.*
 
-### 市場改變時會怎樣
+7. **Ten times the training raises average profit by 19% to 36%, but risk grows too, and it fails the criteria written beforehand.** The networks learn to hold larger positions in the whale's direction. After long training the GRU is best, the MLP second and `TempT` last; at 1x the three cannot be told apart ([DESIGN_long.md](DESIGN_long.md)).
 
-![大戶行為改變時的平均獲利](../../figures/report_stress.png)
+### What happens when the market changes
 
-*綠色:每回合都有大戶的訓練。藍色:混合市場。橘色:混合市場加上行為多變的大戶。*
+![Average profit when the whale behaves differently](../../figures/report_stress.png)
 
-8. **模型學到的是訓練市場的大戶。** 只在 strategic 訓練的模型,大戶中途反向時虧超過 9(約 190 點),三種架構都一樣。混合市場訓練時,記憶讓模型在大戶穩定時多賺,反向時也多虧。
-9. **用多變的大戶訓練是取捨。** 在三種都沒看過的市場,報酬少 0.50 到 0.59(事先寫定的主要指標)。它在 noise、flow 和大戶反向一次時較好,但不再跟著穩定的大戶走。
+*Green: trained with a whale in every episode. Blue: mixed market. Orange: mixed market with whales whose behaviour varies.*
 
-### 換一套程式重做,結果一樣嗎
+8. **The networks learn the whale of their training market.** Networks trained only on the strategic market lose more than 9 (about 190 points) when the whale reverses midway, for all three architectures. With mixed-market training, memory earns more when the whale is steady and loses more when it reverses.
+9. **Training with varied whales is a trade-off.** In three markets that neither kind of training had seen, reward is 0.50 to 0.59 lower (the main measure, fixed beforehand). It does better in noise, in flow and when the whale reverses once, but it no longer follows a steady whale.
 
-10. **主要結論都成立。** 同樣的 16 組實驗在 Colab 用 PyTorch 重跑,27 個比較的平均報酬平均差 0.03,最多差 0.10,校正後沒有任何一項顯著不同。兩版在幾輪後就因小數捨入而分開,等於把訓練重做一次。兩版共用同一個模擬器,所以這不能檢驗模擬器本身;模擬器是另外用逐筆比對檢查的(`checks/verify_replay.py`)。
+### Does a second implementation give the same results?
 
-## 專案程式中發現的問題
+10. **The main findings hold.** We repeated the same 16 experiments with PyTorch on Colab. Over 27 comparisons, average reward differs by 0.03 on average and by 0.10 at most, and no difference is significant after correction. The two versions drift apart after a few rounds because of rounding, so this amounts to repeating the training. They share one simulator, so it does not test the simulator itself; that was checked separately, trade by trade (`checks/verify_replay.py`).
 
-以下前兩項和收盤平倉、遠處舊單、輸入被拿掉的問題,已在專案程式修正(`simulation/`、`rl_files/env_config.py`、`tests/test_market_making_mode.py`)。舊的 `rewards/` 是修正前的結果。
+## Problems found in the project code
 
-- **隱藏的 20 lots:** `ExecutionAgent.reset` 讓 agent 開局就持有 20 lots,回報的庫存卻是 0,收盤時才賣掉。完全不掛單的策略也會有損益(`checks/hidden_inventory.py`)。
-- **掛單量計算:** 目標量是 `動作 x (10 - 已掛單量)`,所以掛滿後,下一步會全部撤單,失去排隊位置。這是讀程式碼得到的結論。
-- **temporal attention v1-v4:** PPO 更新時,歷史資料來自打亂的 minibatch,不是真正的歷史,結果不可靠。這也是讀程式碼得到的結論。
+The first two items below, along with closing the position at the end, far-away old orders and dropped inputs, are fixed in the project code (`simulation/`, `rl_files/env_config.py`, `tests/test_market_making_mode.py`). The old `rewards/` are results from before the fix.
 
-## 實驗設定
+- **Hidden 20 lots:** `ExecutionAgent.reset` started the agent with 20 lots while reporting an inventory of 0, and sold them only at the close. Even a policy that never placed an order made a profit or loss (`checks/hidden_inventory.py`).
+- **Order size calculation:** the target size was `action x (10 - lots already on the book)`, so once the quota was full the next step cancelled every order and lost its place in the queue. This conclusion comes from reading the code.
+- **Temporal attention v1-v4:** in the PPO update, the history came from a shuffled minibatch instead of the real history, so those results are unreliable. This also comes from reading the code.
 
-| | 修正後的市場(`--mode fixed`) | 原版規則(`--mode orig`) |
+## Experiment setup
+
+| | Corrected market (`--mode fixed`) | Original rules (`--mode orig`) |
 |---|---|---|
-| 起始庫存 | 0 | 隱藏的 20 lots |
-| 輸入 | 41 維,含漂移、訂單流和各價位排隊量 | 專案原本的 63 維 |
-| 每步獎勵 | 持倉以中價計算的損益變化 | 只算成交現金流 |
+| Starting inventory | 0 | hidden 20 lots |
+| Inputs | 41 numbers, with drift, order flow and queue size at each price | the project's original 63 numbers |
+| Reward per step | change in profit and loss, with the position valued at the mid price | cash from trades only |
 
-共同設定:含手續費、PPO、每組 6 個訓練 seed、每個模型用 2,000 個新回合評估(混合市場約 4,000)。訓練量是 20 萬步(兩倍組 41 萬步),專案原本是 64 萬步。
+Common settings: fees included, PPO, 6 training seeds per setup, and 2,000 new test episodes per network (about 4,000 in the mixed market). Training is 200,000 steps (410,000 for the doubled runs); the original project used 640,000.
 
-| 模型 | 說明 |
+| Network | Description |
 |---|---|
-| `MLP`、`MLPBig` | 專案基準;參數加到約 1.8 倍的版本 |
-| `PoolT` | 專案的 Transformer:5 個價位 token,只看當下 |
-| `LevelT`、`LevelNoAtt` | 10 個價位 token + 1 個狀態 token;後者拿掉 attention |
-| `TempT` | 回看這一回合每一步的 Transformer |
-| `GRU`、`EMA`、`MLPHist` | 其他記憶方式:循環網路、可學習的衰減平均、直接輸入全部歷史 |
+| `MLP`, `MLPBig` | the project's baseline; a version with about 1.8 times the parameters |
+| `PoolT` | the project's Transformer: 5 price-level tokens, current moment only |
+| `LevelT`, `LevelNoAtt` | 10 price-level tokens + 1 state token; the second has no attention |
+| `TempT` | a Transformer over every step of the episode so far |
+| `GRU`, `EMA`, `MLPHist` | other kinds of memory: recurrent network, learned decaying average, the whole history as direct input |
 
-## 檔案
+## Files
 
-- `fastsim.py`:快速模擬器。`nn.py`:numpy 自動微分(這台電腦的 Windows 政策擋住了 PyTorch)。`models.py`:所有網路。
-- `train.py`:主要訓練程式。`train_nodrift.py`、`train_oracle.py`、`train_mix.py`:遮住輸入、告知大戶方向、混合市場。
-- `baselines.py`:不用 AI 的簡單掛單規則。
-- `train_belief.py`、`analyze_belief.py`:方向預測和庫存懲罰(設計見 `DESIGN_belief.md`)。
-- `whales.py`、`train_robust.py`、`stress.py`、`why_random.py`:會變化的大戶、訓練、壓力測試、原因分析(設計見 `DESIGN_robust.md`)。
-- `train_tricks.py`、`run_tricks.sh`、`analyze_tricks.py`、`why_tricks.py`:降低訓練雜訊的小實驗。
-- `mixsim.py`、`train_long.py`、`run_long.sh`、`analyze_long.py`、`why_long.py`:10 倍訓練(可中斷後接著跑)和分析。
-- `torch_results/`、`torch_replication.py`:2026-12-25 在 Colab 跑完的 PyTorch 結果,以及哪些結論在兩版都成立。`compare.txt` 和 `replication.txt` 是完整表格。
-- `cloud_train.sh`:在雲端機器上訓練,時間到會停,下次從存檔接著跑。Kaggle 用根目錄的 `kaggle_train.ipynb`。
-- `torch_models.py`、`torch_study.py`、`torch_compare.py`:同一套實驗的 PyTorch 版。從 `reference/` 裡 NumPy 版的初始權重、市場和亂數開始,在 Colab 用 `colab_torch_study.ipynb` 執行。
-- `rule_trend.py`、`rule_stress.py`:調過參數的簡單規則。
-- `report_template.md`、`report_numbers.py`、`build_report.py`:產生專案根目錄的 `REPORT.md` 和 `REPORT.pdf`。要改文字請改 `report_template.md`,數字會自動填入。
-- `make_figures.py`:報告和 README 的圖(`figures/report_*.png`)。
-- `make_flowchart.py`:流程圖(`figures/pipeline_en.png`)。
-- `progress.py`:即時訓練進度頁面。
-- `checks/`:驗證程式,`expected/` 是當時的統計比對輸出。
-- `out/`:NumPy 版的訓練結果,約 150 MB,沒有放上 GitHub。重新訓練就會產生。
+- `fastsim.py`: fast simulator. `nn.py`: automatic differentiation in NumPy (Windows policy on the development computer blocks PyTorch). `models.py`: all networks.
+- `train.py`: main training program. `train_nodrift.py`, `train_oracle.py`, `train_mix.py`: hidden inputs, known whale direction, mixed market.
+- `baselines.py`: simple quoting rules without learning.
+- `train_belief.py`, `analyze_belief.py`: direction prediction and inventory penalty (design in [DESIGN_belief.md](DESIGN_belief.md)).
+- `whales.py`, `train_robust.py`, `stress.py`, `why_random.py`: varied whales, their training, stress tests and analysis of the causes (design in [DESIGN_robust.md](DESIGN_robust.md)).
+- `train_tricks.py`, `run_tricks.sh`, `analyze_tricks.py`, `why_tricks.py`: small experiment on less noisy training.
+- `mixsim.py`, `train_long.py`, `run_long.sh`, `analyze_long.py`, `why_long.py`: ten times the training (can be interrupted and continued) and its analysis.
+- `torch_results/`, `torch_replication.py`: PyTorch results finished on Colab on 2026-12-25, and which findings hold in both versions. `compare.txt` and `replication.txt` are the full tables.
+- `cloud_train.sh`: training on a cloud machine; it stops on time and continues from the last checkpoint. For Kaggle, use `kaggle_train.ipynb` in the main folder.
+- `torch_models.py`, `torch_study.py`, `torch_compare.py`: the same experiments in PyTorch. They start from the NumPy version's initial weights, markets and random numbers in `reference/`, and run on Colab with `colab_torch_study.ipynb`.
+- `rule_trend.py`, `rule_stress.py`: simple rules with tuned parameters.
+- `report_template.md`, `report_numbers.py`, `build_report.py`: build `REPORT.md` and `REPORT.pdf` in the main folder. Edit the text in `report_template.md`; the numbers are filled in automatically.
+- `make_figures.py`: figures for the report and the READMEs (`figures/report_*.png`).
+- `make_flowchart.py`: pipeline diagram (`figures/pipeline_en.png`).
+- `progress.py`: live training progress page.
+- `checks/`: test programs; `expected/` holds the statistical comparison output from that time.
+- `out/`: training results of the NumPy version, about 150 MB, not on GitHub. Training again recreates them.
 
-## 執行
+## Running it
 
-需要 numpy 和 scipy。剛下載的專案可以直接執行 `torch_compare.py torch_results` 和 `torch_replication.py`;`compare.py`、`stress.py`、`make_figures.py`、`build_report.py` 要先有 `out/` 的訓練結果。`checks/` 裡用到原版模擬器的程式,還需要專案本身的套件。
+You need numpy and scipy. In a fresh download, `torch_compare.py torch_results` and `torch_replication.py` work directly; `compare.py`, `stress.py`, `make_figures.py` and `build_report.py` need the training results in `out/`. Programs in `checks/` that use the original simulator also need the project's own packages.
 
 ```bash
-python compare.py                              # 重建 RESULTS.md
-python make_figures.py                         # 重畫報告的圖(需要 matplotlib)
-python build_report.py                         # 重建 REPORT.md 和 REPORT.pdf(PDF 需要 Chrome 或 Edge)
-python stress.py; python stress.py report      # 壓力測試
-python progress.py                             # 即時進度,http://localhost:8765
-python baselines.py noise                      # 簡單規則
-python checks/gradcheck.py                     # 梯度檢查
-python checks/verify_replay.py strategic 12 5 fixed  # 與修正後的專案逐筆比對(orig = 修正前的規則)
-python checks/check_belief.py                  # 方向預測和懲罰
-python checks/gradient_noise.py GRU 0 trained  # 每批資料的雜訊,比較降低雜訊的技巧(結果在 out/gradient_noise.csv)
-python checks/check_tricks.py                  # 降低雜訊的訓練程式
-python torch_compare.py torch_results          # PyTorch 和 NumPy 的結果比較
-python torch_replication.py                    # 哪些結論在兩版都成立
-python checks/check_long.py                    # 合併的模擬器和 10 倍訓練程式
-python checks/check_torch.py                   # PyTorch 版和 NumPy 版算出相同結果(需要 PyTorch)
-python checks/check_whales.py                  # 會變化的大戶
-python checks/verify_stats.py noise 40 11      # 與原版統計比對
-python checks/hidden_inventory.py strategic 60 # 隱藏的 20 lots
-PY=python bash run_long.sh                     # 10 倍訓練,約 4 小時
-MINUTES=660 bash cloud_train.sh run_long.sh    # 雲端(Linux),最多跑 11 小時
-PY=python bash run_all.sh                      # 全部重新訓練,約 7 小時,會覆寫 out/
+python compare.py                              # rebuild RESULTS.md
+python make_figures.py                         # redraw the report figures (needs matplotlib)
+python build_report.py                         # rebuild REPORT.md and REPORT.pdf (the PDF needs Chrome or Edge)
+python stress.py; python stress.py report      # stress tests
+python progress.py                             # live progress, http://localhost:8765
+python baselines.py noise                      # simple rules
+python checks/gradcheck.py                     # gradient check
+python checks/verify_replay.py strategic 12 5 fixed  # trade-by-trade match with the corrected project (orig = rules before the fix)
+python checks/check_belief.py                  # direction prediction and penalty
+python checks/gradient_noise.py GRU 0 trained  # noise per batch, compares the noise-reduction tricks (results in out/gradient_noise.csv)
+python checks/check_tricks.py                  # training program with less noise
+python torch_compare.py torch_results          # compare PyTorch and NumPy results
+python torch_replication.py                    # which findings hold in both versions
+python checks/check_long.py                    # combined simulator and long training program
+python checks/check_torch.py                   # PyTorch and NumPy compute the same results (needs PyTorch)
+python checks/check_whales.py                  # varied whales
+python checks/verify_stats.py noise 40 11      # statistical match with the original
+python checks/hidden_inventory.py strategic 60 # hidden 20 lots
+PY=python bash run_long.sh                     # ten times the training, about 4 hours
+MINUTES=660 bash cloud_train.sh run_long.sh    # cloud (Linux), at most 11 hours
+PY=python bash run_all.sh                      # train everything again, about 7 hours, overwrites out/
 ```
 
-## 限制
+## Limitations
 
-- 模擬市場,不是真實資料。
-- 每組只有 6 個 seed,而且做了很多項比較、沒有校正 p 值。p 在 0.01 到 0.05 之間的結果只算初步證據。
-- 記憶模型是看到 GRU 表現好之後才加的後續實驗,不是事先規劃的。
-- 混合市場中,每種市場的訓練量只有單獨訓練時的一半以下,兩者的報酬不能直接相比。
-- strategic 的獲利主要來自跟著大戶抱庫存,比較像順勢交易。
+- The market is simulated, not real data.
+- Each setup has only 6 seeds, and we made many comparisons without correcting the p values. Results with p between 0.01 and 0.05 are only preliminary evidence.
+- The memory networks are a follow-up experiment added after the GRU did well. They were not planned beforehand.
+- In the mixed market, each market type gets less than half the training it gets alone, so the rewards of the two cannot be compared directly.
+- Profit in the strategic market comes mainly from holding inventory in the whale's direction, which is closer to trend following.
